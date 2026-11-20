@@ -1506,3 +1506,160 @@ fieldset.field {
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
+
+/* ---------- Egna pass ---------- */
+
+.seg-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.moments,
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.moment {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.moment.has-issue {
+  border-color: var(--yellow);
+  border-width: 2px;
+}
+
+.moment-main,
+.pick {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  width: 100%;
+  text-align: left;
+  color: inherit;
+}
+
+.moment-main {
+  padding: 14px 14px 10px;
+  background: none;
+  border: 0;
+}
+
+.pick {
+  padding: 12px 14px;
+}
+
+.pick.is-off {
+  opacity: 0.6;
+}
+
+.moment-main small,
+.pick small {
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.moment-main b,
+.pick b {
+  font-size: 1.05rem;
+  line-height: 1.25;
+}
+
+.moment-main span,
+.pick span {
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.moment.has-issue .moment-main span {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.moment-ctl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.mini-stepper,
+.moment-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mini-stepper button,
+.moment-tools button {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mini-stepper button:disabled,
+.moment-tools button:disabled {
+  opacity: 0.35;
+}
+
+.moment-tools .is-danger {
+  color: var(--danger);
+}
+
+.mini-stepper input {
+  width: 48px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+  text-align: center;
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.mini-stepper input::-webkit-outer-spin-button,
+.mini-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mini-stepper span {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.moment-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+
+.row-links {
+  gap: 4px 20px;
+}
+
+.row-links .link {
+  flex: none;
+}

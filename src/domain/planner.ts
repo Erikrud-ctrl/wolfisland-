@@ -5,7 +5,7 @@ import { activeDrills, allDrills, findDrill, isFavorite, isHidden } from './bank
 import { hash } from './scene'
 import type { DrillDef, EquipId, Format, Phase, SessionCtx, Setup, ThemeId } from './types'
 
-export type SlotId = 'prehab' | 'warmup' | 'skill' | 'game' | 'game2' | 'fys' | 'match'
+export type SlotId = 'prehab' | 'warmup' | 'skill' | 'game' | 'game2' | 'fys' | 'match' | 'gk'
 
 export const SLOT_LABEL: Record<SlotId, string> = {
   prehab: 'Skadeförebyggande',
@@ -15,6 +15,7 @@ export const SLOT_LABEL: Record<SlotId, string> = {
   game2: 'Spelövning 2',
   fys: 'Fys',
   match: 'Matchspel',
+  gk: 'Målvaktsträning',
 }
 
 const SLOT_PHASE: Record<SlotId, Phase> = {
@@ -25,6 +26,7 @@ const SLOT_PHASE: Record<SlotId, Phase> = {
   game2: 'game',
   fys: 'fys',
   match: 'match',
+  gk: 'gk',
 }
 
 /** Övningarna som valts för ett pass när blocket skapades. */
@@ -185,7 +187,7 @@ function minutesPlan(total: number, opts: SessionOptions): { slots: [SlotId, num
   return { slots, pauses }
 }
 
-function feasible(d: DrillDef, ctx: SessionCtx): boolean {
+export function feasible(d: DrillDef, ctx: SessionCtx): boolean {
   try {
     return buildSetup(d, ctx) !== null
   } catch {
@@ -233,7 +235,7 @@ export function buildSession(plan: SessionPlan, theme: ThemeId, ctx: SessionCtx,
   for (const [slot, minutes] of mins) {
     let drillId: string
     let swappedFrom: string | undefined
-    if (slot === 'prehab' || slot === 'fys') {
+    if (slot === 'prehab' || slot === 'fys' || slot === 'gk') {
       const list = alternatives(session, slot, theme, 1, taken, seed + slot)
       if (!list[0]) {
         lost += minutes
