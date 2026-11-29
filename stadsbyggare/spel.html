@@ -146,6 +146,10 @@ button { font: inherit; color: inherit; }
 .taxes label { display: grid; grid-template-columns: 5.2rem 1fr 2.6rem; align-items: center; gap: 10px; font-size: 0.9rem; }
 .taxes input { width: 100%; min-width: 0; accent-color: var(--accent); }
 .taxes output { text-align: right; font-variant-numeric: tabular-nums; }
+.check { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; cursor: pointer; }
+.check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.toolbar .iconbtn { width: 42px; }
+#svcpick { grid-template-columns: repeat(3, auto); }
 .note { margin: 0; font-size: 0.82rem; line-height: 1.35; color: var(--ink-dim); }
 
 .title { flex-direction: row; align-items: center; gap: 10px; padding-right: 6px; }
@@ -244,6 +248,7 @@ button { font: inherit; color: inherit; }
     <div><div class="bar"><i id="dem3" style="background:#e3b341"></i></div><span>I</span></div>
     <div class="sup">
       <span id="supEl"><svg viewBox="0 0 12 12" fill="#e8c84a"><path d="M7 0L2 7h3l-1 5 5-7H6z"/></svg><b>0/0</b></span>
+      <span id="supHappy"><svg viewBox="0 0 12 12" fill="none" stroke="#8cc56a" stroke-width="1.3" stroke-linecap="round"><circle cx="6" cy="6" r="5"/><path d="M3.8 7.2c1.2 1.5 3.2 1.5 4.4 0M4.3 4.6v.2M7.7 4.6v.2"/></svg><b>–</b></span>
       <span id="supWa"><svg viewBox="0 0 12 12" fill="#5fb2e8"><path d="M6 0C4 3.2 2 5.3 2 7.8a4 4 0 008 0C10 5.3 8 3.2 6 0z"/></svg><b>0/0</b></span>
     </div>
   </div>
@@ -255,6 +260,14 @@ button { font: inherit; color: inherit; }
     <button type="button" data-road="2"><i class="lane" style="background:#4a4e51;box-shadow:0 0 0 2px #aaa69c"></i><span>Stadsgata</span></button>
     <button type="button" data-road="3"><i class="lane" style="background:#43474a;box-shadow:0 0 0 2px #b1ada3;height:14px"></i><span>Huvudled</span></button>
     <button type="button" data-road="4"><i class="lane" style="background:#3b3f42;box-shadow:0 0 0 2px #7b7d7a;height:16px"></i><span>Motorväg</span></button>
+  </div>
+
+  <div class="pick panel" id="svcpick" role="group" aria-label="Service" hidden>
+    <button type="button" data-svc="5"><i class="dot" style="background:#c8452f"></i><span>Brandstation</span></button>
+    <button type="button" data-svc="6"><i class="dot" style="background:#4f76a8"></i><span>Polis</span></button>
+    <button type="button" data-svc="7"><i class="dot" style="background:#d9b65c"></i><span>Skola</span></button>
+    <button type="button" data-svc="8"><i class="dot" style="background:#f0f0ec"></i><span>Sjukhus</span></button>
+    <button type="button" data-svc="9"><i class="dot" style="background:#62a04a"></i><span>Park</span></button>
   </div>
 
   <div class="pick panel" id="utilpick" role="group" aria-label="El och vatten" hidden>
@@ -299,6 +312,9 @@ button { font: inherit; color: inherit; }
     <button class="iconbtn" type="button" data-tool="util" aria-pressed="false" aria-label="El och vatten">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M13 2L5 13h6l-1 9 8-11h-6z"/></svg>
     </button>
+    <button class="iconbtn" type="button" data-tool="service" aria-pressed="false" aria-label="Service">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.800-1.200-8-4.500-8-9V6z"/><path d="M12 8.500v7M8.500 12h7"/></svg>
+    </button>
     <button class="iconbtn" type="button" data-tool="bulldoze" aria-pressed="false" aria-label="Riv">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 15V8h5l2 4h3v3"/><path d="M11 8V5h2"/><path d="M3 9v8h3"/><path d="M6 13h3"/><rect x="8" y="15" width="12" height="5" rx="2.5"/></svg>
     </button>
@@ -325,6 +341,7 @@ button { font: inherit; color: inherit; }
         <label>Handel <input type="range" id="tax2" min="0" max="20" step="1" value="9"><output id="tax2o">9 %</output></label>
         <label>Industri <input type="range" id="tax3" min="0" max="20" step="1" value="9"><output id="tax3o">9 %</output></label>
       </div>
+      <label class="check"><input type="checkbox" id="freeChk"> Obegränsat med pengar</label>
       <p class="note">Högre skatt ger mer pengar men sänker efterfrågan. 9 % är neutralt. Byggnader utan el eller vatten betalar ingen skatt.</p>
       <div class="actions"><button class="btn primary" type="button" id="budgetClose">Stäng</button></div>
     </div>
@@ -334,6 +351,7 @@ button { font: inherit; color: inherit; }
     <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="worldDlgTitle">
       <h2 id="worldDlgTitle">Ny värld</h2>
       <div class="worlds" id="worldList"></div>
+      <label class="check"><input type="checkbox" id="worldFree"> Obegränsat med pengar</label>
       <p class="warn">En ny värld ersätter din nuvarande stad. Det går inte att ångra.</p>
       <div class="actions">
         <button class="btn" type="button" id="worldCancel">Avbryt</button>
@@ -352,6 +370,9 @@ button { font: inherit; color: inherit; }
     <div class="sep"></div>
     <button class="iconbtn" id="center" type="button" aria-label="Centrera på staden">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <button class="iconbtn" id="traffic" type="button" aria-label="Visa trafik" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.500-5h11L19 16"/><rect x="3.500" y="16" width="17" height="4" rx="1.500"/><path d="M7 20v1.500M17 20v1.500"/></svg>
     </button>
     <button class="iconbtn" id="grid" type="button" aria-label="Visa rutnät" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M7.5 5.5l9 5M16.5 5.5l-9 5"/><path d="M3 13l9 5 9-5"/></svg>
@@ -558,6 +579,11 @@ button { font: inherit; color: inherit; }
     2: { name: "Kraftverk", el: 240, wa: 0, text: "Ger 240 el. Räcker till en hel stadsdel." },
     3: { name: "Vattentorn", el: 0, wa: 50, text: "Ger 50 vatten. Kan stå var som helst på land." },
     4: { name: "Vattenpump", el: 0, wa: 200, text: "Ger 200 vatten. Måste stå intill vatten." },
+    5: { name: "Brandstation", el: 0, wa: 0, col: "#c8452f", text: "Skyddar byggnader inom 10 rutor. Höjer trivseln." },
+    6: { name: "Polisstation", el: 0, wa: 0, col: "#4f76a8", text: "Ger trygghet inom 10 rutor. Höjer trivseln." },
+    7: { name: "Skola", el: 0, wa: 0, col: "#d9b65c", text: "Utbildning för bostäder inom 9 rutor." },
+    8: { name: "Sjukhus", el: 0, wa: 0, col: "#f0f0ec", text: "Vård för bostäder inom 13 rutor." },
+    9: { name: "Park", el: 0, wa: 0, col: "#62a04a", text: "Grönska för bostäder inom 4 rutor. Billig trivsel." },
   };
   const EL = { 1: [0, 1, 4, 10], 2: [0, 2, 5, 14], 3: [0, 3, 8, 20] };
   const WA = { 1: [0, 1, 4, 10], 2: [0, 1, 3, 8], 3: [0, 2, 6, 14] };
@@ -570,7 +596,20 @@ button { font: inherit; color: inherit; }
   // ---------- Ekonomi ----------
   const START_MONEY = 30000, MONTH_TICKS = 30;
   const RCOST = { 1: 10, 2: 25, 3: 60, 4: 150 }, RUP = { 1: 0.1, 2: 0.3, 3: 0.6, 4: 1.2 };
-  const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000 }, UUP = { 1: 60, 2: 320, 3: 45, 4: 180 };
+  const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000, 5: 4000, 6: 4500, 7: 6000, 8: 9000, 9: 800 };
+  const UUP = { 1: 60, 2: 320, 3: 45, 4: 180, 5: 150, 6: 170, 7: 220, 8: 380, 9: 20 };
+  let freeMoney = false;
+
+  // ---------- Service, trivsel och trafik ----------
+  const SR = { 5: 10, 6: 10, 7: 9, 8: 13, 9: 4 };            // räckvidd i rutor
+  const SVC_WORD = ["brandstation", "polis", "skola", "sjukhus", "park"];
+  const cov = [0, 1, 2, 3, 4].map(() => new Uint8Array(N * N));
+  const happy = new Uint8Array(N * N);
+  const TRIP = { 1: 0.5, 2: 1, 3: 0.8 };                     // resor per invånare/jobb
+  const RCAP = { 1: 40, 2: 120, 3: 320, 4: 800 };            // vad vägen tål
+  const load = new Float32Array(N * N), ratioA = new Float32Array(N * N), routeCong = new Float32Array(N * N);
+  const par = new Int32Array(N * N).fill(-2);
+  let rootIdx = 0, carTarget = 0, lastBuilt = [], cityHappy = 50, showTraffic = false;
   const TAXBASE = { 1: 40, 2: 60, 3: 50 };   // kr per invånare/jobb och månad vid 100 % skatt
   const ZONE_COST = 5, RAZE_COST = 5;
   let money = START_MONEY, month = 0, monthTick = 0, speed = 1;
@@ -586,7 +625,7 @@ button { font: inherit; color: inherit; }
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util), m: money, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util), m: money, fm: freeMoney ? 1 : 0, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
@@ -603,6 +642,7 @@ button { font: inherit; color: inherit; }
     try {
       for (let i = 0; i < N * N; i++) { if (fixed[i]) continue; road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
       if (Number.isFinite(d.m)) money = d.m;
+      freeMoney = !!d.fm;
       if (Number.isFinite(d.mo)) month = d.mo | 0;
       if (Array.isArray(d.tx)) for (let k = 1; k <= 3; k++) if (Number.isFinite(d.tx[k - 1])) taxes[k] = clamp(d.tx[k - 1] | 0, 0, 20);
       for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
@@ -614,7 +654,7 @@ button { font: inherit; color: inherit; }
           bvar[i] = clamp(+d.v[i] || 0, 0, 3);
         }
       }
-      if (ok("u")) for (let i = 0; i < N * N; i++) util[i] = zone[i] || road[i] ? 0 : clamp(+d.u[i] || 0, 0, 4);
+      if (ok("u")) for (let i = 0; i < N * N; i++) util[i] = zone[i] || road[i] ? 0 : clamp(+d.u[i] || 0, 0, 9);
     } catch (e) { /* ignorera trasig sparning */ }
   }
 
@@ -1103,7 +1143,7 @@ button { font: inherit; color: inherit; }
       cylinder(c, x, y, 4.5, 40, "#b4bbc0");
       cylinder(c, x, y - 38, 15, 19, "#d6dde2");
       c.fillStyle = "rgba(79,159,224,0.85)"; c.fillRect(x - 15, y - 50, 30, 3.5);
-    } else {
+    } else if (k === 4) {
       lot(c, "#9c968a", r);
       const F = [0.16, 0.26, 0.6, 0.72];
       box(c, [...F, 0, 10], "#d9d4c7", "#2f7f8f");
@@ -1114,10 +1154,56 @@ button { font: inherit; color: inherit; }
       c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
       const t = bp(0.8, 0.8, 0);
       cylinder(c, t[0], t[1], 6, 11, "#4f9fe0");
+    } else if (k === 5) {
+      lot(c, "#b5b0a4", r);
+      const F = [0.12, 0.22, 0.88, 0.8];
+      box(c, [...F, 0, 16], "#a8402f", "#5f5d5a");
+      for (const s0 of [0.07, 0.38, 0.69]) faceRect(c, "L", [...F, 0, 16], s0, s0 + 0.24, 0, 0.62, "#e9e6de");
+      windows(c, [...F, 9, 14.5], 4, 1, r, GL, GR, 0.2);
+      box(c, [0.62, 0.26, 0.8, 0.44, 16, 31], "#a8402f", "#4d4b48");
+      windows(c, [0.62, 0.26, 0.8, 0.44, 24, 29], 1, 1, r, GL, GR, 0.3);
+    } else if (k === 6) {
+      lot(c, "#b5b0a4", r);
+      const F = [0.14, 0.2, 0.86, 0.8];
+      box(c, [...F, 0, 20], "#5d7388", "#4a4d52");
+      windows(c, [...F, 2.5, 16], 4, 2, r, GL, GR, 0.25);
+      faceRect(c, "L", [...F, 0, 20], 0, 1, 0.84, 0.94, "#e9eef3");
+      faceRect(c, "R", [...F, 0, 20], 0, 1, 0.84, 0.94, "#bcc6cf");
+      faceRect(c, "L", [...F, 0, 20], 0.44, 0.56, 0, 0.3, "#27313b");
+      box(c, [0.42, 0.42, 0.58, 0.58, 20, 23.5], "#8d9094", "#6d7074");
+    } else if (k === 7) {
+      lot(c, "#7d9a5e", r);
+      const F = [0.1, 0.28, 0.9, 0.74];
+      box(c, [...F, 0, 13], "#d9b65c", "#8c4532");
+      windows(c, [...F, 4, 11], 6, 1, r, GL, GR, 0.2);
+      faceRect(c, "L", [...F, 0, 13], 0.46, 0.56, 0, 0.5, "#5a3d26");
+      gable(c, [...F, 0, 13], 6, "#8c4532", "#d9b65c", true);
+      bush(c, 0.12, 0.12, 3, "#4f8a3a"); bush(c, 0.5, 0.92, 2.6, "#5d9440");
+    } else if (k === 8) {
+      lot(c, "#b5b0a4", r);
+      const F = [0.3, 0.12, 0.9, 0.6];
+      box(c, [...F, 0, 46], "#f0f0ec", "#8d9094");
+      windows(c, [...F, 3, 36], 4, 5, r, GL, GR, 0.25);
+      faceRect(c, "L", [...F, 0, 46], 0.44, 0.56, 0.8, 0.97, "#c8302a");
+      faceRect(c, "L", [...F, 0, 46], 0.34, 0.66, 0.855, 0.915, "#c8302a");
+      const G = [0.08, 0.5, 0.52, 0.92];
+      box(c, [...G, 0, 14], "#e4e4df", "#7d8084");
+      windows(c, [...G, 4, 12], 4, 1, r, GL, GR, 0.3);
+      faceRect(c, "L", [...G, 0, 14], 0.4, 0.6, 0, 0.5, "#27313b");
+    } else {
+      lot(c, "#62a04a", r);
+      poly(c, [bp(0.44, 0, 0), bp(0.56, 0, 0), bp(0.56, 1, 0), bp(0.44, 1, 0)], "#d8cfae");
+      poly(c, [bp(0, 0.44, 0), bp(1, 0.44, 0), bp(1, 0.56, 0), bp(0, 0.56, 0)], "#d8cfae");
+      const q = bp(0.76, 0.24, 0);
+      c.fillStyle = "#c9c2a6"; c.beginPath(); c.ellipse(q[0], q[1], 8.5, 4.2, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#5aa3ad"; c.beginPath(); c.ellipse(q[0], q[1], 7, 3.3, 0, 0, Math.PI * 2); c.fill();
+      bush(c, 0.2, 0.22, 5, "#3f7d34"); bush(c, 0.24, 0.8, 5.5, "#4f8a3a"); bush(c, 0.8, 0.78, 4.5, "#5d9440");
     }
     return cv;
   }
-  const usprites = [null, makeUtil(1), makeUtil(2), makeUtil(3), makeUtil(4)];
+  const usprites = [null];
+  for (let k = 1; k <= 9; k++) usprites[k] = makeUtil(k);
+  const covSprite = overlaySprite("rgba(130,200,255,0.26)");
 
   function makeIcon(kind) {
     const cv = newCanvas(40, 40), c = cv.getContext("2d");
@@ -1285,6 +1371,12 @@ button { font: inherit; color: inherit; }
     ctx.fillStyle = R.side; band(R.sw, m); ctx.fill();
     // körbana
     ctx.fillStyle = R.surf; band(R.w, m); ctx.fill();
+    if (showTraffic && inU(x, y)) {
+      const q = ratioA[i];
+      ctx.fillStyle = q >= 1 ? "rgba(226,70,55,0.8)" : q >= 0.6 ? "rgba(236,190,70,0.8)" : "rgba(110,205,115,0.75)";
+      band(R.w, m); ctx.fill();
+      return;
+    }
     if (z < 0.35) return;
     const w = R.w;
     if (rt === GRAVEL) {
@@ -1323,6 +1415,8 @@ button { font: inherit; color: inherit; }
     const slab = 16 * z;
     const sparkle = z > 0.7;
     waterVisible = 0;
+    const covShow = tool === "service" ? utilType - 5 : -1;
+    const covDrag = covShow >= 0 && drag && plan && !plan.error ? drag.b : null;
 
     // Mark och vägar
     for (let s = 0; s < 2 * N - 1; s++) {
@@ -1363,6 +1457,7 @@ button { font: inherit; color: inherit; }
         else if (zone[i] && !bld[i]) drawTileSprite(zoneSprites[zone[i]], sx, sy, z);
         const tint = previewTint && previewTint.get(i);
         if (tint) drawTileSprite(TINT[tint], sx, sy, z);
+        if (covShow >= 0 && inU(x, y) && !water && (cov[covShow][i] || (covDrag && Math.hypot(x - covDrag.x, y - covDrag.y) <= SR[utilType]))) drawTileSprite(covSprite, sx, sy, z);
         if (!inU(x, y)) drawTileSprite(lockSprite, sx, sy, z);
         else if (showGrid) drawTileSprite(gridSprite, sx, sy, z);
       }
@@ -1385,6 +1480,7 @@ button { font: inherit; color: inherit; }
     polyRect(U.x0, U.y0, U.x1, U.y1); ctx.stroke();
     ctx.restore();
 
+    drawCars(z);
     if (!hwyLinked) {
       const g = gridPoint(hwy.x + 1, hwy.y);
       tilePath(g.x, g.y, z);
@@ -1480,10 +1576,12 @@ button { font: inherit; color: inherit; }
       if (Math.abs(target.z - cam.z) < 0.002 && Math.hypot(target.x - cam.x, target.y - cam.y) < 0.5) { cam.x = target.x; cam.y = target.y; cam.z = target.z; target = null; }
       clampCam(); dirty = true;
     }
+    updateCars(dt);
     simAcc += dt;
     if (simAcc >= 700 / (speed || 1)) { simAcc = 0; if (!plan) tick(); }
-    const animate = ((cam.z > 0.7 && waterVisible > 0) || !hwyLinked) && !reduceMotion;
-    if (dirty || (animate && t - lastDraw > 60)) { render(t); lastDraw = t; dirty = false; }
+    const carsOn = cars.length > 0 && cam.z >= 0.4 && speed > 0;
+    const animate = ((cam.z > 0.7 && waterVisible > 0) || !hwyLinked || carsOn) && !reduceMotion;
+    if (dirty || (animate && t - lastDraw > (carsOn ? 30 : 60))) { render(t); lastDraw = t; dirty = false; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -1532,10 +1630,81 @@ button { font: inherit; color: inherit; }
     return -1;
   }
   let remEl = new Float32Array(0), remWa = new Float32Array(0), netConn = [], hwyLinked = true;
-  const supEl = document.getElementById("supEl"), supWa = document.getElementById("supWa");
+  const supEl = document.getElementById("supEl"), supWa = document.getElementById("supWa"), supHappy = document.getElementById("supHappy");
+  function accessRoad(x, y) {
+    for (const [dx, dy] of DIRS) {
+      for (let k = 1; k <= 2; k++) {
+        const nx = x + dx * k, ny = y + dy * k;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+        const j = idx(nx, ny);
+        if (road[j] && road[j] !== HIGHWAY && type[j] !== WATER) return j;
+      }
+    }
+    return -1;
+  }
+  function stamp(a, cx0, cy0, r) {
+    for (let y = Math.max(U.y0, cy0 - r); y <= Math.min(U.y1 - 1, cy0 + r); y++)
+      for (let x = Math.max(U.x0, cx0 - r); x <= Math.min(U.x1 - 1, cx0 + r); x++)
+        if (Math.hypot(x - cx0, y - cy0) <= r) a[idx(x, y)] = 1;
+  }
+
+  // Bilar: åker mellan en byggnad och motorvägen
+  const cars = [];
+  const CARCOL = ["#d9d9d9", "#2f2f33", "#b3392f", "#2f5fa3", "#e3dccb", "#5a6b7a", "#e3b341", "#3f7d5a"];
+  const RSPEED = { 1: 2, 2: 3, 3: 4.2, 4: 6.5 };
+  function spawnCar() {
+    if (!lastBuilt.length) return;
+    const b = lastBuilt[(Math.random() * lastBuilt.length) | 0];
+    let t = accessRoad(b % N, (b / N) | 0);
+    const path = [];
+    let guard = 0;
+    while (t >= 0 && guard++ < 500) { path.push(t); t = par[t]; }
+    if (!path.length || path[path.length - 1] !== rootIdx) return;
+    for (let x = hwy.x - 1; x >= 0; x--) path.push(idx(x, hwy.y));
+    if (Math.random() < 0.5) path.reverse();
+    const col = CARCOL[(Math.random() * CARCOL.length) | 0];
+    cars.push({ path, k: 0, t: 0, col, top: shade(col, 0.25) });
+  }
+  function updateCars(dt) {
+    if (!speed || reduceMotion) return;
+    if (cars.length < carTarget && Math.random() < 0.35) spawnCar();
+    const step = (dt / 1000) * (speed > 1 ? 1.7 : 1);
+    for (let n = cars.length - 1; n >= 0; n--) {
+      const c = cars[n];
+      const a = c.path[c.k], b = c.path[c.k + 1];
+      if (b === undefined || !road[a] || !road[b]) { cars.splice(n, 1); continue; }
+      c.t += (RSPEED[road[a]] / (1 + routeCong[a] * 1.5)) * step;
+      while (c.t >= 1) { c.t -= 1; c.k++; }
+      if (c.k >= c.path.length - 1) cars.splice(n, 1);
+    }
+  }
+  function drawCars(z) {
+    if (z < 0.4 || !cars.length) return;
+    const quad4 = (qx, qy, dx, dy, hl, hw, lift) => {
+      ctx.beginPath();
+      for (const [sa, sb] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+        const g = gridPoint(qx + dx * hl * sa - dy * hw * sb, qy + dy * hl * sa + dx * hw * sb);
+        sa === 1 && sb === 1 ? ctx.moveTo(g.x, g.y - lift) : ctx.lineTo(g.x, g.y - lift);
+      }
+      ctx.closePath(); ctx.fill();
+    };
+    for (const c of cars) {
+      const a = c.path[c.k], b = c.path[c.k + 1];
+      if (b === undefined) continue;
+      const ax = a % N, ay = (a / N) | 0, dx = (b % N) - ax, dy = ((b / N) | 0) - ay;
+      const qx = ax + 0.5 + dx * c.t - dy * 0.14, qy = ay + 0.5 + dy * c.t + dx * 0.14;
+      const g = gridPoint(qx, qy);
+      if (g.x < -20 || g.x > vw + 20 || g.y < -20 || g.y > vh + 20) continue;
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; quad4(qx, qy, dx, dy, 0.15, 0.075, -1 * z);
+      ctx.fillStyle = c.col; quad4(qx, qy, dx, dy, 0.14, 0.065, 1.5 * z);
+      ctx.fillStyle = c.top; quad4(qx, qy, dx, dy, 0.07, 0.055, 3.6 * z);
+    }
+  }
   function tick() {
     // 1. Dela in vägarna i sammanhängande nät
-    comp.fill(-1);
+    comp.fill(-1); load.fill(0);
+    for (const a of cov) a.fill(0);
+    let hSum = 0, hW = 0;
     let nc = 0, roadUp = 0, utilUp = 0;
     const stack = [], conn = [], taxU = [0, 0, 0, 0];
     const run = speed > 0;
@@ -1571,6 +1740,7 @@ button { font: inherit; color: inherit; }
         if (c < 0) continue;
         capEl[c] += UTIL[ut].el; capWa[c] += UTIL[ut].wa;
         elCap += UTIL[ut].el; waCap += UTIL[ut].wa;
+        if (ut >= 5) stamp(cov[ut - 5], x, y, SR[ut]);
       }
     }
     // 3. Byggnader förbrukar
@@ -1592,12 +1762,22 @@ button { font: inherit; color: inherit; }
           if (powered[i] !== (pe ? 1 : 0) || watered[i] !== (pw ? 1 : 0)) changed = true;
           powered[i] = pe ? 1 : 0; watered[i] = pw ? 1 : 0;
           if (pe && pw) taxU[z] += cap;
+          const ar = accessRoad(x, y);
+          const jam = ar >= 0 ? Math.min(1, routeCong[ar]) : 0;
+          let hs;
+          if (z === 1) hs = 40 + 10 * cov[0][i] + 10 * cov[1][i] + 12 * cov[2][i] + 12 * cov[3][i] + 10 * cov[4][i] - (taxes[1] - 9) * 2;
+          else hs = 50 + 20 * cov[0][i] + 20 * cov[1][i] - (taxes[z] - 9);
+          hs -= (pe && pw ? 0 : 30) + jam * 20;
+          happy[i] = clamp(Math.round(hs), 0, 100);
+          if (z === 1) { hSum += happy[i] * cap; hW += cap; }
+          if (ar >= 0) load[ar] += cap * TRIP[z];
           if (pe && pw) lack[i] = 0; else if (run && lack[i] < 250) lack[i]++;
         } else if (!road[i] && netOf(x, y, false) >= 0) empty[z].push(i);
       }
     }
     const taxDrag = z => (taxes[z] - 9) * 0.04;
-    demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40 - taxDrag(1), -1, 1);
+    cityHappy = hW ? Math.round(hSum / hW) : 50;
+    demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40 - taxDrag(1) + (hW ? (cityHappy - 50) / 100 * 0.5 : 0), -1, 1);
     demand[2] = clamp((pop * 0.3 - cj + 2) / 20 - taxDrag(2), -1, 1);
     demand[3] = clamp((pop * 0.45 - ij + 4) / 25 - taxDrag(3), -1, 1);
     // 4. Nya byggnader där det finns väg, el, vatten och efterfrågan
@@ -1622,22 +1802,50 @@ button { font: inherit; color: inherit; }
       if (!lvl) continue;
       const c = netOf(x, y, false);
       if (c < 0 || (lack[i] > 40 && Math.random() < 0.5)) { bld[i] = 0; age[i] = 0; lack[i] = 0; changed = true; continue; }
-      if (lvl < 3 && powered[i] && watered[i] && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2) {
+      if (lvl < 3 && powered[i] && watered[i] && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2 && happy[i] >= (z === 1 ? (lvl === 1 ? 55 : 75) : (lvl === 1 ? 65 : 85))) {
         const de = EL[z][lvl + 1] - EL[z][lvl], dw = WA[z][lvl + 1] - WA[z][lvl];
         if (!conn[c] || capEl[c] < de || capWa[c] < dw) continue;
         capEl[c] -= de; capWa[c] -= dw; elUse += de; waUse += dw;
         bld[i] = lvl + 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; changed = true;
       }
     }
+    // 6. Trafik: alla resor går kortaste vägen till motorvägen
+    par.fill(-2);
+    rootIdx = idx(hwy.x, hwy.y);
+    const order = [rootIdx];
+    par[rootIdx] = -1;
+    for (let h = 0; h < order.length; h++) {
+      const c = order[h], qx = c % N, qy = (c / N) | 0;
+      for (const [dx, dy] of DIRS) {
+        const nx = qx + dx, ny = qy + dy;
+        if (!inU(nx, ny)) continue;
+        const j = idx(nx, ny);
+        if (road[j] && par[j] === -2) { par[j] = c; order.push(j); }
+      }
+    }
+    for (let h = order.length - 1; h > 0; h--) load[par[order[h]]] += load[order[h]];
+    for (let y = U.y0; y < U.y1; y++) for (let x = U.x0; x < U.x1; x++) { const i = idx(x, y); ratioA[i] = road[i] ? load[i] / RCAP[road[i]] : 0; }
+    routeCong.fill(0);
+    for (let h = 0; h < order.length; h++) {
+      const c = order[h];
+      routeCong[c] = Math.max(Math.max(0, ratioA[c] - 1), h ? routeCong[par[c]] : 0);
+    }
+    carTarget = Math.min(70, Math.round(load[rootIdx] / 6));
+    lastBuilt = built;
+    supHappy.lastElementChild.textContent = hW ? `${cityHappy} %` : "–";
+    supHappy.classList.toggle("bad", hW > 0 && cityHappy < 40);
+    if (showTraffic) dirty = true;
+
     remEl = capEl; remWa = capWa; netConn = conn;
     hwyLinked = [[1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const j = idx(hwy.x + dx, hwy.y + dy); return road[j] && !fixed[j]; });
     for (let z = 1; z <= 3; z++) budget.inc[z] = taxU[z] * TAXBASE[z] * taxes[z] / 100;
     budget.roads = roadUp; budget.utils = utilUp;
     budget.net = Math.round(budget.inc[1] + budget.inc[2] + budget.inc[3] - roadUp - utilUp);
     if (run && ++monthTick >= MONTH_TICKS) {
-      monthTick = 0; month++; money += budget.net;
+      monthTick = 0; month++;
+      if (!freeMoney) money += budget.net;
       saveSoon();
-      if (money < 0) showStatus("Kassan är tom. Höj skatten eller riv dyra anläggningar.", 4500, true);
+      if (money < 0 && !freeMoney) showStatus("Kassan är tom. Höj skatten eller riv dyra anläggningar.", 4500, true);
     }
     updateMoney();
     if (!budgetDlg.hidden) renderBudget();
@@ -1690,12 +1898,16 @@ button { font: inherit; color: inherit; }
     pick.hidden = t !== "road";
     zonePick.hidden = t !== "zone";
     utilPick.hidden = t !== "util";
+    svcPick.hidden = t !== "service";
+    if (t === "util") utilType = utilSel;
+    if (t === "service") utilType = svcSel;
     canvas.style.cursor = t === "hand" ? "grab" : "crosshair";
     if (t !== "hand") closeInfo();
     introDone = true;
     if (t === "road") showStatus(`${ROAD[roadType].name} · Dra för att bygga · Två fingrar flyttar kartan`, 3500);
     else if (t === "zone") showStatus("Dra en ruta för att zona · Zoner behöver väg inom två rutor", 4000);
     else if (t === "util") showStatus(`${UTIL[utilType].name} · Tryck på en ruta nära en väg`, 4000);
+    else if (t === "service") showStatus(`${UTIL[utilType].name} · Blått visar räckvidden`, 4000);
     else if (t === "bulldoze") showStatus("Dra över det du vill riva · Två fingrar flyttar kartan", 3500);
     else hideStatus();
   }
@@ -1713,9 +1925,22 @@ button { font: inherit; color: inherit; }
   setZoneType(1);
   const utilPick = document.getElementById("utilpick");
   const utilBtns = [...utilPick.querySelectorAll("[data-util]")];
-  let utilType = 1;
+  let utilType = 1, utilSel = 1, svcSel = 5;
+  const svcPick = document.getElementById("svcpick");
+  const svcBtns = [...svcPick.querySelectorAll("[data-svc]")];
+  function setSvcType(k) {
+    svcSel = k;
+    if (tool === "service") utilType = k;
+    for (const b of svcBtns) b.setAttribute("aria-pressed", String(+b.dataset.svc === k));
+    dirty = true;
+  }
+  for (const b of svcBtns) b.addEventListener("click", () => {
+    setSvcType(+b.dataset.svc);
+    showStatus(`${UTIL[svcSel].name} · ${fmt(UCOST[svcSel])} · ${UTIL[svcSel].text}`, 3500);
+  });
+  setSvcType(5);
   function setUtilType(k) {
-    utilType = k;
+    utilType = k; utilSel = k;
     for (const b of utilBtns) b.setAttribute("aria-pressed", String(+b.dataset.util === k));
   }
   for (const b of utilBtns) b.addEventListener("click", () => {
@@ -1765,7 +1990,7 @@ button { font: inherit; color: inherit; }
     preview = new Map(); previewAxis = new Map(); previewTint = new Map();
     const p = { tiles: [], error: null, bridges: 0, count: 0, cost: 0 };
     const broke = () => `Inte råd. Kostar ${fmt(p.cost)}.`;
-    if (tool === "util") {
+    if (tool === "util" || tool === "service") {
       const t = drag.b, i = idx(t.x, t.y);
       let err = null;
       if (!inU(t.x, t.y)) err = "Låst område. Bygg inom ditt område.";
@@ -1778,7 +2003,7 @@ button { font: inherit; color: inherit; }
         if (!near) err = "Pumpen måste stå intill vatten.";
       }
       p.cost = UCOST[utilType];
-      if (!err && p.cost > money) err = broke();
+      if (!err && !freeMoney && p.cost > money) err = broke();
       p.error = err; p.tiles.push({ i }); p.count = 1;
       previewTint.set(i, err ? "bad" : "ok");
       if (err) showStatus(err, 0, true);
@@ -1796,7 +2021,7 @@ button { font: inherit; color: inherit; }
       }
       p.count = p.tiles.length;
       p.cost = zoneType ? p.count * ZONE_COST : 0;
-      if (p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
+      if (!freeMoney && p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
       else if (p.count) showStatus(`${zoneType ? ZONE[zoneType].name : "Ta bort zon"} · ${plural(p.count, "ruta", "rutor")}${p.cost ? " · " + fmt(p.cost) : ""}`, 0, !zoneType);
       else showStatus(zoneType ? "Här går det inte att zona" : "Ingen zon här");
       plan = p; dirty = true;
@@ -1818,7 +2043,7 @@ button { font: inherit; color: inherit; }
         if (road[i] !== roadType) p.cost += RCOST[roadType] * (type[i] === WATER ? 4 : 1);
         previewTint.set(i, "ok");
       }
-      if (!p.error && p.cost > money) p.error = broke();
+      if (!p.error && !freeMoney && p.cost > money) p.error = broke();
       if (!p.error) {
         for (const t of p.tiles) {
           preview.set(t.i, roadType);
@@ -1838,7 +2063,7 @@ button { font: inherit; color: inherit; }
       }
       p.count = p.tiles.length;
       p.cost = p.count * RAZE_COST;
-      if (p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
+      if (!freeMoney && p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
       else if (p.count) showStatus(`Riv · ${plural(p.count, "ruta", "rutor")} · ${fmt(p.cost)}`, 0, true);
       else showStatus("Inget att riva här");
     }
@@ -1848,7 +2073,7 @@ button { font: inherit; color: inherit; }
   function clearPlan() { preview = previewAxis = previewTint = null; plan = null; drag = null; dirty = true; }
   function commitPlan() {
     const p = plan;
-    const kind = tool;
+    const kind = tool === "service" ? "util" : tool;
     clearPlan();
     if (!p) return;
     if (p.error) { showStatus(p.error, 2200, true); return; }
@@ -1871,7 +2096,7 @@ button { font: inherit; color: inherit; }
       } else if (road[i]) { road[i] = 0; axis[i] = 0; }
       else { zone[i] = 0; bld[i] = 0; util[i] = 0; }
     }
-    changes.cost = p.cost; money -= p.cost; updateMoney();
+    changes.cost = freeMoney ? 0 : p.cost; money -= changes.cost; updateMoney();
     undoStack.push(changes);
     if (undoStack.length > 30) undoStack.shift();
     undoBtn.disabled = false;
@@ -1995,6 +2220,13 @@ button { font: inherit; color: inherit; }
   document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.5));
   document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.5));
   document.getElementById("center").addEventListener("click", () => { target = { x: START.x, y: START.y, z: homeZoom() }; });
+  const trafficBtn = document.getElementById("traffic");
+  trafficBtn.addEventListener("click", () => {
+    showTraffic = !showTraffic;
+    trafficBtn.setAttribute("aria-pressed", String(showTraffic));
+    if (showTraffic) showStatus("Trafik: grönt flyter, gult är tätt, rött är kö", 3500);
+    dirty = true;
+  });
   const gridBtn = document.getElementById("grid");
   gridBtn.addEventListener("click", () => {
     showGrid = !showGrid;
@@ -2009,8 +2241,8 @@ button { font: inherit; color: inherit; }
   const budgetDlg = document.getElementById("budgetDlg");
   const signed = n => `${n >= 0 ? "+" : "−"}${fmt(Math.abs(n))}`;
   function updateMoney() {
-    moneyVal.textContent = fmt(money);
-    moneyVal.classList.toggle("neg", money < 0);
+    moneyVal.textContent = freeMoney ? "Obegränsat" : fmt(money);
+    moneyVal.classList.toggle("neg", money < 0 && !freeMoney);
     moneySub.textContent = `${MONTHS[month % 12]} år ${1 + Math.floor(month / 12)} · ${signed(budget.net)}/mån`;
   }
   function renderBudget() {
@@ -2021,7 +2253,10 @@ button { font: inherit; color: inherit; }
     net.textContent = signed(budget.net);
     net.classList.toggle("neg", budget.net < 0);
   }
+  const freeChk = document.getElementById("freeChk"), worldFree = document.getElementById("worldFree");
+  freeChk.addEventListener("change", () => { freeMoney = freeChk.checked; updateMoney(); saveSoon(); });
   function syncTaxUI() {
+    freeChk.checked = freeMoney;
     for (let z = 1; z <= 3; z++) {
       document.getElementById("tax" + z).value = taxes[z];
       document.getElementById("tax" + z + "o").textContent = `${taxes[z]} %`;
@@ -2070,7 +2305,7 @@ button { font: inherit; color: inherit; }
     return [k, b];
   });
   function pickWorld(k) { worldChoice = k; for (const [key, b] of worldBtns) b.setAttribute("aria-pressed", String(key === k)); }
-  document.getElementById("worldBtn").addEventListener("click", () => { pickWorld(world); worldDlg.hidden = false; });
+  document.getElementById("worldBtn").addEventListener("click", () => { pickWorld(world); worldFree.checked = freeMoney; worldDlg.hidden = false; });
   document.getElementById("worldCancel").addEventListener("click", () => { worldDlg.hidden = true; });
   worldDlg.addEventListener("click", e => { if (e.target === worldDlg) worldDlg.hidden = true; });
   document.getElementById("worldCreate").addEventListener("click", () => {
@@ -2079,6 +2314,7 @@ button { font: inherit; color: inherit; }
     for (const a of [road, axis, cleared, zone, bld, bvar, age, util, powered, watered, lack]) a.fill(0);
     undoStack.length = 0; undoBtn.disabled = true;
     money = START_MONEY; month = 0; monthTick = 0;
+    freeMoney = worldFree.checked; cars.length = 0;
     taxes[1] = taxes[2] = taxes[3] = 9; syncTaxUI();
     clearPlan();
     generate();
@@ -2117,13 +2353,17 @@ button { font: inherit; color: inherit; }
       const K = UTIL[util[i]];
       title = K.name;
       text = K.text + (powered[i] ? "" : " Inte ansluten: bygg en väg inom två rutor.");
-      col = K.el ? "#e8c84a" : "#5fb2e8";
+      col = K.col || (K.el ? "#e8c84a" : "#5fb2e8");
     } else if (zone[i]) {
       const Z = ZONE[zone[i]];
       col = Z.color;
       if (bld[i]) {
         title = BNAME[zone[i]][bld[i]];
-        text = `${Z.name}, nivå ${bld[i]} av 3. ${CAP[zone[i]][bld[i]]} ${Z.unit}.` + (powered[i] ? "" : " Saknar el.") + (watered[i] ? "" : " Saknar vatten.");
+        text = `${Z.name}, nivå ${bld[i]} av 3. ${CAP[zone[i]][bld[i]]} ${Z.unit}.` + (powered[i] ? "" : " Saknar el.") + (watered[i] ? "" : " Saknar vatten.") + ` Trivsel ${happy[i]} %.`;
+        const miss = SVC_WORD.filter((w, k) => (zone[i] === 1 || k < 2) && !cov[k][i]);
+        if (miss.length) text += ` Saknar: ${miss.join(", ")}.`;
+        const ar = accessRoad(t.x, t.y);
+        if (ar >= 0 && routeCong[ar] > 0) text += " Köer på vägen hit.";
       } else {
         title = Z.empty;
         text = emptyReason(t.x, t.y);
