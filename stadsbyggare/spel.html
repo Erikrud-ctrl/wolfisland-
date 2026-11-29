@@ -70,7 +70,7 @@ button { font: inherit; color: inherit; }
 .cam {
   position: absolute;
   right: calc(12px + env(safe-area-inset-right, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(12px + var(--bar) + 8px + env(safe-area-inset-bottom, 0px));
   display: flex; flex-direction: column; gap: 4px; padding: 5px;
 }
 .sep { background: var(--panel-line); flex: none; }
@@ -116,6 +116,10 @@ button { font: inherit; color: inherit; }
 .demand .bar::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(255, 255, 255, 0.35); }
 .demand .bar i { position: absolute; left: 0; right: 0; height: 0; transition: height 0.5s ease; }
 .demand span { font-size: 0.68rem; font-weight: 600; color: var(--ink-dim); }
+.demand .sup { align-items: flex-start; justify-content: center; gap: 5px; padding-left: 9px; border-left: 1px solid var(--panel-line); }
+.demand .sup span { display: flex; align-items: center; gap: 4px; font-size: 0.76rem; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.demand .sup span.bad { color: var(--bad); }
+.demand .sup svg { width: 12px; height: 12px; flex: none; }
 
 .title { flex-direction: row; align-items: center; gap: 10px; padding-right: 6px; }
 .title .txt { display: flex; flex-direction: column; gap: 1px; }
@@ -203,6 +207,10 @@ button { font: inherit; color: inherit; }
     <div><div class="bar"><i id="dem1" style="background:#58b368"></i></div><span>B</span></div>
     <div><div class="bar"><i id="dem2" style="background:#4f9fe0"></i></div><span>H</span></div>
     <div><div class="bar"><i id="dem3" style="background:#e3b341"></i></div><span>I</span></div>
+    <div class="sup">
+      <span id="supEl"><svg viewBox="0 0 12 12" fill="#e8c84a"><path d="M7 0L2 7h3l-1 5 5-7H6z"/></svg><b>0/0</b></span>
+      <span id="supWa"><svg viewBox="0 0 12 12" fill="#5fb2e8"><path d="M6 0C4 3.2 2 5.3 2 7.8a4 4 0 008 0C10 5.3 8 3.2 6 0z"/></svg><b>0/0</b></span>
+    </div>
   </div>
 
   <div class="status panel" id="status" role="status">Dra för att flytta · Nyp för att zooma · Tryck på en ruta</div>
@@ -212,6 +220,13 @@ button { font: inherit; color: inherit; }
     <button type="button" data-road="2"><i class="lane" style="background:#4a4e51;box-shadow:0 0 0 2px #aaa69c"></i><span>Stadsgata</span></button>
     <button type="button" data-road="3"><i class="lane" style="background:#43474a;box-shadow:0 0 0 2px #b1ada3;height:14px"></i><span>Huvudled</span></button>
     <button type="button" data-road="4"><i class="lane" style="background:#3b3f42;box-shadow:0 0 0 2px #7b7d7a;height:16px"></i><span>Motorväg</span></button>
+  </div>
+
+  <div class="pick panel" id="utilpick" role="group" aria-label="El och vatten" hidden>
+    <button type="button" data-util="1"><i class="dot" style="background:#e8c84a"></i><span>Vindkraft</span></button>
+    <button type="button" data-util="2"><i class="dot" style="background:#c98a2a"></i><span>Kraftverk</span></button>
+    <button type="button" data-util="3"><i class="dot" style="background:#5fb2e8"></i><span>Vattentorn</span></button>
+    <button type="button" data-util="4"><i class="dot" style="background:#2f7fb8"></i><span>Pump</span></button>
   </div>
 
   <div class="pick panel" id="zonepick" role="group" aria-label="Zontyp" hidden>
@@ -245,6 +260,9 @@ button { font: inherit; color: inherit; }
     </button>
     <button class="iconbtn" type="button" data-tool="zone" aria-pressed="false" aria-label="Zoner">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>
+    </button>
+    <button class="iconbtn" type="button" data-tool="util" aria-pressed="false" aria-label="El och vatten">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M13 2L5 13h6l-1 9 8-11h-6z"/></svg>
     </button>
     <button class="iconbtn" type="button" data-tool="bulldoze" aria-pressed="false" aria-label="Riv">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 15V8h5l2 4h3v3"/><path d="M11 8V5h2"/><path d="M3 9v8h3"/><path d="M6 13h3"/><rect x="8" y="15" width="12" height="5" rx="2.5"/></svg>
@@ -458,6 +476,21 @@ button { font: inherit; color: inherit; }
   const bvar = new Uint8Array(N * N);   // utseendevariant
   const age = new Uint16Array(N * N);
 
+  // ---------- El och vatten ----------
+  const UTIL = {
+    1: { name: "Vindkraftverk", el: 40, wa: 0, text: "Ger 40 el. Räcker till ett litet kvarter." },
+    2: { name: "Kraftverk", el: 240, wa: 0, text: "Ger 240 el. Räcker till en hel stadsdel." },
+    3: { name: "Vattentorn", el: 0, wa: 50, text: "Ger 50 vatten. Kan stå var som helst på land." },
+    4: { name: "Vattenpump", el: 0, wa: 200, text: "Ger 200 vatten. Måste stå intill vatten." },
+  };
+  const EL = { 1: [0, 1, 4, 10], 2: [0, 2, 5, 14], 3: [0, 3, 8, 20] };
+  const WA = { 1: [0, 1, 4, 10], 2: [0, 1, 3, 8], 3: [0, 2, 6, 14] };
+  const util = new Uint8Array(N * N);     // 0 ingen, 1 vind, 2 kraftverk, 3 vattentorn, 4 pump
+  const powered = new Uint8Array(N * N);  // byggnad har el / anläggning är ansluten
+  const watered = new Uint8Array(N * N);
+  const lack = new Uint8Array(N * N);     // antal tick utan el eller vatten
+  const comp = new Int16Array(N * N);     // vilket vägnät rutan tillhör
+
   // Sparat läge
   const SAVE_KEY = "nystad-v1";
   let saveTimer = 0;
@@ -466,7 +499,7 @@ button { font: inherit; color: inherit; }
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar) }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util) }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
@@ -491,6 +524,7 @@ button { font: inherit; color: inherit; }
           bvar[i] = clamp(+d.v[i] || 0, 0, 3);
         }
       }
+      if (ok("u")) for (let i = 0; i < N * N; i++) util[i] = zone[i] || road[i] ? 0 : clamp(+d.u[i] || 0, 0, 4);
     } catch (e) { /* ignorera trasig sparning */ }
   }
 
@@ -930,6 +964,85 @@ button { font: inherit; color: inherit; }
     for (let l = 1; l <= 3; l++) bsprites[z][l] = [0, 1, 2, 3].map(v => makeBuilding(z, l, z * 100 + l * 10 + v + 7));
   }
 
+  function cylinder(c, x, y, rx, h, col) {
+    const ry = rx * 0.45;
+    const g = c.createLinearGradient(x - rx, 0, x + rx, 0);
+    g.addColorStop(0, shade(col, 0.12)); g.addColorStop(0.45, col); g.addColorStop(1, shade(col, -0.32));
+    c.fillStyle = g;
+    c.fillRect(x - rx, y - h, rx * 2, h);
+    c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = shade(col, 0.2);
+    c.beginPath(); c.ellipse(x, y - h, rx, ry, 0, 0, Math.PI * 2); c.fill();
+  }
+  function makeUtil(k) {
+    const cv = newCanvas(TW * SPR, (TH + BH) * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const r = mulberry32(400 + k);
+    const [x, y] = bp(0.5, 0.5, 0);
+    if (k === 1) {
+      lot(c, "#6c9f4b", r);
+      c.fillStyle = "rgba(20,30,12,0.25)"; c.beginPath(); c.ellipse(x + 8, y + 1, 12, 3.5, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#a9aca9"; c.beginPath(); c.ellipse(x, y, 5, 2.4, 0, 0, Math.PI * 2); c.fill();
+      poly(c, [[x - 1.7, y], [x + 1.7, y], [x + 0.9, y - 78], [x - 0.9, y - 78]], "#eef1f3");
+      poly(c, [[x + 0.2, y], [x + 1.7, y], [x + 0.9, y - 78], [x + 0.2, y - 78]], "#c1c8cd");
+      c.fillStyle = "#dfe4e7"; c.fillRect(x - 2.5, y - 80.5, 7, 3.4);
+      c.lineCap = "round";
+      for (const a of [-1.45, 0.65, 2.75]) {
+        c.strokeStyle = "#8c959b"; c.lineWidth = 3;
+        c.beginPath(); c.moveTo(x - 2, y - 79); c.lineTo(x - 2 + Math.cos(a) * 23, y - 79 + Math.sin(a) * 23); c.stroke();
+        c.strokeStyle = "#f6f8f9"; c.lineWidth = 2;
+        c.beginPath(); c.moveTo(x - 2, y - 79); c.lineTo(x - 2 + Math.cos(a) * 23, y - 79 + Math.sin(a) * 23); c.stroke();
+      }
+      c.fillStyle = "#cfd5d9"; c.beginPath(); c.arc(x - 2, y - 79, 1.8, 0, Math.PI * 2); c.fill();
+    } else if (k === 2) {
+      lot(c, "#8f8b82", r);
+      box(c, [0.08, 0.08, 0.6, 0.38, 0, 18], "#8a7868", "#5f6266");
+      const F = [0.08, 0.42, 0.7, 0.94];
+      box(c, [...F, 0, 26], "#9a6f58", "#5f6266");
+      windows(c, [...F, 6, 18], 6, 2, r, GL, GR, 0.2);
+      faceRect(c, "L", [...F, 0, 26], 0, 1, 0.82, 0.93, "#e3b341");
+      faceRect(c, "R", [...F, 0, 26], 0, 1, 0.82, 0.93, "#b08a2e");
+      for (const [v0, hh] of [[0.18, 72], [0.5, 64]]) {
+        const C = [0.76, v0, 0.89, v0 + 0.13, 0, hh];
+        box(c, C, "#b9b5ad", "#4d4a46");
+        for (const t of [0.78, 0.9]) { faceRect(c, "L", C, 0, 1, t, t + 0.06, "#b3392f"); faceRect(c, "R", C, 0, 1, t, t + 0.06, "#8a2c24"); }
+      }
+    } else if (k === 3) {
+      lot(c, "#7d9a5e", r);
+      c.fillStyle = "rgba(20,30,12,0.25)"; c.beginPath(); c.ellipse(x + 9, y + 1, 15, 4.5, 0, 0, Math.PI * 2); c.fill();
+      cylinder(c, x, y, 4.5, 40, "#b4bbc0");
+      cylinder(c, x, y - 38, 15, 19, "#d6dde2");
+      c.fillStyle = "rgba(79,159,224,0.85)"; c.fillRect(x - 15, y - 50, 30, 3.5);
+    } else {
+      lot(c, "#9c968a", r);
+      const F = [0.16, 0.26, 0.6, 0.72];
+      box(c, [...F, 0, 10], "#d9d4c7", "#2f7f8f");
+      windows(c, [...F, 3.5, 8], 3, 1, r, GL, GR, 0.1);
+      gable(c, [...F, 0, 10], 5, "#2f7f8f", "#d9d4c7", true);
+      c.strokeStyle = "#4c7f99"; c.lineWidth = 2.6; c.lineCap = "round";
+      const a = bp(0.6, 0.5, 2.5), b = bp(0.98, 0.5, 2.5);
+      c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke();
+      const t = bp(0.8, 0.8, 0);
+      cylinder(c, t[0], t[1], 6, 11, "#4f9fe0");
+    }
+    return cv;
+  }
+  const usprites = [null, makeUtil(1), makeUtil(2), makeUtil(3), makeUtil(4)];
+
+  function makeIcon(kind) {
+    const cv = newCanvas(40, 40), c = cv.getContext("2d");
+    const col = kind === "el" ? "#f0cf4f" : kind === "wa" ? "#66b8ee" : "#f09a5a";
+    c.fillStyle = "rgba(15,22,19,0.92)"; c.beginPath(); c.arc(20, 20, 18, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();
+    c.fillStyle = col; c.beginPath();
+    if (kind === "el") { c.moveTo(22, 7); c.lineTo(12, 22); c.lineTo(19, 22); c.lineTo(17, 33); c.lineTo(28, 17); c.lineTo(21, 17); c.closePath(); }
+    else if (kind === "wa") { c.moveTo(20, 7); c.bezierCurveTo(15, 15, 11, 19, 11, 24); c.arc(20, 24, 9, Math.PI, 0, true); c.bezierCurveTo(29, 19, 25, 15, 20, 7); }
+    else { c.rect(18, 9, 4, 14); c.rect(18, 26, 4, 4); }
+    c.fill();
+    return cv;
+  }
+  const iconEl = makeIcon("el"), iconWa = makeIcon("wa"), iconOff = makeIcon("off");
+
   // ---------- Canvas och kamera ----------
   const app = document.getElementById("app");
   const canvas = document.getElementById("map");
@@ -1190,10 +1303,16 @@ button { font: inherit; color: inherit; }
         const i = idx(x, y);
         const list = trees[i];
         const b = zone[i] ? bld[i] : 0;
-        if ((!list && !b) || roadAt(i)) continue;
+        const ut = util[i];
+        if ((!list && !b && !ut) || roadAt(i)) continue;
         const sx = ((x - y) * HW - cam.x) * z + cx;
         const sy = ((x + y) * HH - cam.y) * z + cy;
         if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - BH * z > vh || sy + TH * z < 0) continue;
+        if (ut) {
+          ctx.drawImage(usprites[ut], sx - HW * z, sy - BH * z, TW * z, (TH + BH) * z);
+          if (previewTint && previewTint.get(i) === "del") drawTileSprite(delSprite, sx, sy, z);
+          continue;
+        }
         if (b) {
           ctx.drawImage(bsprites[zone[i]][b][bvar[i]], sx - HW * z, sy - BH * z, TW * z, (TH + BH) * z);
           if (previewTint && previewTint.get(i) === "del") drawTileSprite(delSprite, sx, sy, z);
@@ -1208,6 +1327,28 @@ button { font: inherit; color: inherit; }
           const tx = sx + (t.u - t.v) * HW * z;
           const ty = sy + (t.u + t.v) * HH * z;
           ctx.drawImage(img, tx - (sp.ax / SPR) * z, ty - (sp.ay / SPR) * z, (img.width / SPR) * z, (img.height / SPR) * z);
+        }
+      }
+    }
+
+    // Varningar: saknar el, vatten eller väg
+    if (z > 0.3) {
+      const isz = 17 * clamp(z, 0.7, 1.3);
+      for (let y = U.y0; y < U.y1; y++) {
+        for (let x = U.x0; x < U.x1; x++) {
+          const i = idx(x, y);
+          const b = zone[i] ? bld[i] : 0, ut = util[i];
+          if (!b && !ut) continue;
+          const needE = b && !powered[i], needW = b && !watered[i], off = ut && !powered[i];
+          if (!needE && !needW && !off) continue;
+          const sx = ((x - y) * HW - cam.x) * z + cx;
+          const sy = ((x + y) * HH - cam.y) * z + cy;
+          if (sx < -40 || sx > vw + 40 || sy < -40 || sy > vh + 80) continue;
+          let ix = sx - (needE && needW ? isz * 0.55 : 0) - isz / 2;
+          const iy = sy + HH * z - 30 * z - isz;
+          if (off) ctx.drawImage(iconOff, ix, iy, isz, isz);
+          if (needE) { ctx.drawImage(iconEl, ix, iy, isz, isz); ix += isz * 1.1; }
+          if (needW) ctx.drawImage(iconWa, ix, iy, isz, isz);
         }
       }
     }
@@ -1280,7 +1421,57 @@ button { font: inherit; color: inherit; }
       else { el.style.top = "50%"; el.style.bottom = "auto"; el.style.opacity = "0.45"; }
     }
   }
+  // Vägnät som en ruta når (el och vatten följer vägarna)
+  function netOf(x, y, anyRoad) {
+    for (const [dx, dy] of DIRS) {
+      for (let k = 1; k <= 2; k++) {
+        const nx = x + dx * k, ny = y + dy * k;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+        const j = idx(nx, ny);
+        if (road[j] && (anyRoad || (road[j] !== HIGHWAY && type[j] !== WATER))) return comp[j];
+      }
+    }
+    return -1;
+  }
+  let remEl = new Float32Array(0), remWa = new Float32Array(0);
+  const supEl = document.getElementById("supEl"), supWa = document.getElementById("supWa");
   function tick() {
+    // 1. Dela in vägarna i sammanhängande nät
+    comp.fill(-1);
+    let nc = 0;
+    const stack = [];
+    for (let y = U.y0; y < U.y1; y++) {
+      for (let x = U.x0; x < U.x1; x++) {
+        const i = idx(x, y);
+        if (!road[i] || comp[i] !== -1) continue;
+        comp[i] = nc; stack.push(i);
+        while (stack.length) {
+          const c = stack.pop(), qx = c % N, qy = (c / N) | 0;
+          for (const [dx, dy] of DIRS) {
+            const nx = qx + dx, ny = qy + dy;
+            if (!inU(nx, ny)) continue;
+            const j = idx(nx, ny);
+            if (road[j] && comp[j] === -1) { comp[j] = nc; stack.push(j); }
+          }
+        }
+        nc++;
+      }
+    }
+    // 2. Anläggningar matar sitt vägnät
+    const capEl = new Float32Array(nc), capWa = new Float32Array(nc);
+    let elCap = 0, waCap = 0, elUse = 0, waUse = 0, lackEl = 0, lackWa = 0;
+    for (let y = U.y0; y < U.y1; y++) {
+      for (let x = U.x0; x < U.x1; x++) {
+        const i = idx(x, y), ut = util[i];
+        if (!ut) continue;
+        const c = netOf(x, y, true);
+        powered[i] = c >= 0 ? 1 : 0;
+        if (c < 0) continue;
+        capEl[c] += UTIL[ut].el; capWa[c] += UTIL[ut].wa;
+        elCap += UTIL[ut].el; waCap += UTIL[ut].wa;
+      }
+    }
+    // 3. Byggnader förbrukar
     let pop = 0, cj = 0, ij = 0, changed = false;
     const empty = { 1: [], 2: [], 3: [] }, built = [];
     for (let y = U.y0; y < U.y1; y++) {
@@ -1292,35 +1483,63 @@ button { font: inherit; color: inherit; }
           if (age[i] < 65000) age[i]++;
           const cap = CAP[z][bld[i]];
           if (z === 1) pop += cap; else if (z === 2) cj += cap; else ij += cap;
-        } else if (!road[i] && hasAccess(x, y)) empty[z].push(i);
+          const c = netOf(x, y, false), ne = EL[z][bld[i]], nw = WA[z][bld[i]];
+          const pe = c >= 0 && capEl[c] >= ne, pw = c >= 0 && capWa[c] >= nw;
+          if (pe) { capEl[c] -= ne; elUse += ne; } else lackEl++;
+          if (pw) { capWa[c] -= nw; waUse += nw; } else lackWa++;
+          if (powered[i] !== (pe ? 1 : 0) || watered[i] !== (pw ? 1 : 0)) changed = true;
+          powered[i] = pe ? 1 : 0; watered[i] = pw ? 1 : 0;
+          if (pe && pw) lack[i] = 0; else if (lack[i] < 250) lack[i]++;
+        } else if (!road[i] && netOf(x, y, false) >= 0) empty[z].push(i);
       }
     }
     demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40, -1, 1);
     demand[2] = clamp((pop * 0.3 - cj + 2) / 20, -1, 1);
     demand[3] = clamp((pop * 0.45 - ij + 4) / 25, -1, 1);
+    // 4. Nya byggnader där det finns väg, el, vatten och efterfrågan
     for (let z = 1; z <= 3; z++) {
       const d = demand[z], list = empty[z];
       if (d <= 0.05 || !list.length) continue;
-      const n = Math.min(list.length, 1 + Math.floor(d * 2));
-      for (let k = 0; k < n; k++) {
+      let n = 1 + Math.floor(d * 2), tries = 8;
+      while (n > 0 && tries-- > 0 && list.length) {
         const i = list.splice((Math.random() * list.length) | 0, 1)[0];
-        bld[i] = 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0;
+        const c = netOf(i % N, (i / N) | 0, false), ne = EL[z][1], nw = WA[z][1];
+        if (c < 0 || capEl[c] < ne || capWa[c] < nw) continue;
+        capEl[c] -= ne; capWa[c] -= nw; elUse += ne; waUse += nw;
+        bld[i] = 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; lack[i] = 0; powered[i] = 1; watered[i] = 1;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
-        changed = true;
+        changed = true; n--;
       }
     }
+    // 5. Uppgradering och övergivna hus
     for (let k = 0; k < Math.min(built.length, 5); k++) {
       const i = built[(Math.random() * built.length) | 0];
       const x = i % N, y = (i / N) | 0, z = zone[i], lvl = bld[i];
       if (!lvl) continue;
-      if (!hasAccess(x, y)) { bld[i] = 0; age[i] = 0; changed = true; continue; }
-      if (lvl < 3 && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2) {
+      const c = netOf(x, y, false);
+      if (c < 0 || (lack[i] > 40 && Math.random() < 0.5)) { bld[i] = 0; age[i] = 0; lack[i] = 0; changed = true; continue; }
+      if (lvl < 3 && powered[i] && watered[i] && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2) {
+        const de = EL[z][lvl + 1] - EL[z][lvl], dw = WA[z][lvl + 1] - WA[z][lvl];
+        if (capEl[c] < de || capWa[c] < dw) continue;
+        capEl[c] -= de; capWa[c] -= dw; elUse += de; waUse += dw;
         bld[i] = lvl + 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; changed = true;
       }
     }
+    remEl = capEl; remWa = capWa;
     population = pop;
     updateHud();
+    supEl.lastElementChild.textContent = `${elUse}/${elCap}`;
+    supWa.lastElementChild.textContent = `${waUse}/${waCap}`;
+    supEl.classList.toggle("bad", lackEl > 0);
+    supWa.classList.toggle("bad", lackWa > 0);
     if (changed) { dirty = true; saveSoon(); }
+  }
+  function emptyReason(x, y) {
+    if (!hasAccess(x, y)) return "Saknar väg inom två rutor. Motorväg och broar räknas inte.";
+    const c = netOf(x, y, false);
+    if (!(remEl[c] >= 1)) return "Vägnätet saknar ledig el. Bygg ett kraftverk intill en väg.";
+    if (!(remWa[c] >= 1)) return "Vägnätet saknar ledigt vatten. Bygg vattentorn eller pump intill en väg.";
+    return "Väntar på byggnad. Det byggs när efterfrågan finns.";
   }
 
   // ---------- Statusrad ----------
@@ -1354,12 +1573,14 @@ button { font: inherit; color: inherit; }
     for (const b of toolBtns) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
     pick.hidden = t !== "road";
     zonePick.hidden = t !== "zone";
+    utilPick.hidden = t !== "util";
     canvas.style.cursor = t === "hand" ? "grab" : "crosshair";
     if (t !== "hand") closeInfo();
     introDone = true;
     if (t === "road") showStatus(`${ROAD[roadType].name} · Dra för att bygga · Två fingrar flyttar kartan`, 3500);
     else if (t === "zone") showStatus("Dra en ruta för att zona · Zoner behöver väg inom två rutor", 4000);
-    else if (t === "bulldoze") showStatus("Dra över vägar och zoner för att riva · Två fingrar flyttar kartan", 3500);
+    else if (t === "util") showStatus(`${UTIL[utilType].name} · Tryck på en ruta nära en väg`, 4000);
+    else if (t === "bulldoze") showStatus("Dra över det du vill riva · Två fingrar flyttar kartan", 3500);
     else hideStatus();
   }
   const zonePick = document.getElementById("zonepick");
@@ -1374,6 +1595,18 @@ button { font: inherit; color: inherit; }
     showStatus(zoneType ? `${ZONE[zoneType].name} · Dra en ruta för att zona` : "Dra en ruta för att ta bort zoner", 2000);
   });
   setZoneType(1);
+  const utilPick = document.getElementById("utilpick");
+  const utilBtns = [...utilPick.querySelectorAll("[data-util]")];
+  let utilType = 1;
+  function setUtilType(k) {
+    utilType = k;
+    for (const b of utilBtns) b.setAttribute("aria-pressed", String(+b.dataset.util === k));
+  }
+  for (const b of utilBtns) b.addEventListener("click", () => {
+    setUtilType(+b.dataset.util);
+    showStatus(`${UTIL[utilType].name} · ${UTIL[utilType].text}`, 3500);
+  });
+  setUtilType(1);
   for (const b of toolBtns) b.addEventListener("click", () => setTool(b.dataset.tool));
   function setRoadType(rt) {
     roadType = rt;
@@ -1409,17 +1642,37 @@ button { font: inherit; color: inherit; }
   }
 
   let drag = null, plan = null;
-  const snap = i => ({ i, road: road[i], axis: axis[i], trees: trees[i], cleared: cleared[i], zone: zone[i], bld: bld[i], bvar: bvar[i] });
+  const snap = i => ({ i, road: road[i], axis: axis[i], trees: trees[i], cleared: cleared[i], zone: zone[i], bld: bld[i], bvar: bvar[i], util: util[i] });
+  const hasRoadNear = (x, y) => DIRS.some(([dx, dy]) => [1, 2].some(k => inU(x + dx * k, y + dy * k) && road[idx(x + dx * k, y + dy * k)]));
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   function computePlan() {
     preview = new Map(); previewAxis = new Map(); previewTint = new Map();
     const p = { tiles: [], error: null, bridges: 0, count: 0 };
+    if (tool === "util") {
+      const t = drag.b, i = idx(t.x, t.y);
+      let err = null;
+      if (!inU(t.x, t.y)) err = "Låst område. Bygg inom ditt område.";
+      else if (type[i] === WATER) err = "Kan inte byggas på vatten.";
+      else if (road[i]) err = "Här ligger en väg.";
+      else if (util[i]) err = "Här står redan en anläggning.";
+      else if (utilType === 4) {
+        let near = false;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (waterAt(t.x + dx, t.y + dy)) near = true;
+        if (!near) err = "Pumpen måste stå intill vatten.";
+      }
+      p.error = err; p.tiles.push({ i }); p.count = 1;
+      previewTint.set(i, err ? "bad" : "ok");
+      if (err) showStatus(err, 0, true);
+      else showStatus(netOf(t.x, t.y, true) >= 0 || hasRoadNear(t.x, t.y) ? UTIL[utilType].name : `${UTIL[utilType].name} · Ingen väg inom två rutor`);
+      plan = p; dirty = true;
+      return;
+    }
     if (tool === "zone") {
       const x0 = Math.min(drag.a.x, drag.b.x), x1 = Math.max(drag.a.x, drag.b.x);
       const y0 = Math.min(drag.a.y, drag.b.y), y1 = Math.max(drag.a.y, drag.b.y);
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const i = idx(x, y);
-        if (!inU(x, y) || type[i] === WATER || road[i]) continue;
+        if (!inU(x, y) || type[i] === WATER || road[i] || util[i]) continue;
         if (zoneType ? zone[i] !== zoneType : zone[i] > 0) { p.tiles.push({ i }); previewTint.set(i, zoneType ? "z" + zoneType : "del"); }
       }
       p.count = p.tiles.length;
@@ -1454,7 +1707,7 @@ button { font: inherit; color: inherit; }
     } else {
       for (const s of path) {
         const i = idx(s.x, s.y);
-        if (!inU(s.x, s.y) || !(road[i] || zone[i])) continue;
+        if (!inU(s.x, s.y) || !(road[i] || zone[i] || util[i])) continue;
         p.tiles.push({ i });
         if (road[i]) preview.set(i, 0);
         previewTint.set(i, "del");
@@ -1472,7 +1725,7 @@ button { font: inherit; color: inherit; }
     const kind = tool;
     clearPlan();
     if (!p) return;
-    if (kind === "road" && p.error) { showStatus(p.error, 2200, true); return; }
+    if (p.error) { showStatus(p.error, 2200, true); return; }
     if (!p.count) { hideStatus(); return; }
     const changes = [];
     for (const t of p.tiles) {
@@ -1481,20 +1734,23 @@ button { font: inherit; color: inherit; }
       if (kind === "road") {
         road[i] = roadType;
         axis[i] = t.ax || 0;
-        zone[i] = 0; bld[i] = 0;
+        zone[i] = 0; bld[i] = 0; util[i] = 0;
+        if (trees[i]) { trees[i] = null; cleared[i] = 1; }
+      } else if (kind === "util") {
+        util[i] = utilType; zone[i] = 0; bld[i] = 0; powered[i] = 1;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
       } else if (kind === "zone") {
         if (zone[i] !== zoneType) bld[i] = 0;
         zone[i] = zoneType;
       } else if (road[i]) { road[i] = 0; axis[i] = 0; }
-      else { zone[i] = 0; bld[i] = 0; }
+      else { zone[i] = 0; bld[i] = 0; util[i] = 0; }
     }
     undoStack.push(changes);
     if (undoStack.length > 30) undoStack.shift();
     undoBtn.disabled = false;
     save();
     const n = plural(p.count, "ruta", "rutor");
-    showStatus(kind === "road" ? `Byggt: ${n} ${ROAD[roadType].name.toLowerCase()}`
+    showStatus(kind === "util" ? `Byggt: ${UTIL[utilType].name.toLowerCase()}` : kind === "road" ? `Byggt: ${n} ${ROAD[roadType].name.toLowerCase()}`
       : kind === "zone" ? (zoneType ? `Zonat: ${n} ${ZONE[zoneType].name.toLowerCase()}` : `Zon borttagen: ${n}`)
       : `Rivet: ${n}`, 1600);
     dirty = true;
@@ -1505,7 +1761,7 @@ button { font: inherit; color: inherit; }
     for (let k = changes.length - 1; k >= 0; k--) {
       const c = changes[k];
       road[c.i] = c.road; axis[c.i] = c.axis; trees[c.i] = c.trees; cleared[c.i] = c.cleared;
-      zone[c.i] = c.zone; bld[c.i] = c.bld; bvar[c.i] = c.bvar;
+      zone[c.i] = c.zone; bld[c.i] = c.bld; bvar[c.i] = c.bvar; util[c.i] = c.util;
     }
     undoBtn.disabled = undoStack.length === 0;
     save();
@@ -1642,7 +1898,7 @@ button { font: inherit; color: inherit; }
   document.getElementById("worldCreate").addEventListener("click", () => {
     world = worldChoice;
     seed = 1 + ((Math.random() * 999983) | 0);
-    for (const a of [road, axis, cleared, zone, bld, bvar, age]) a.fill(0);
+    for (const a of [road, axis, cleared, zone, bld, bvar, age, util, powered, watered, lack]) a.fill(0);
     undoStack.length = 0; undoBtn.disabled = true;
     clearPlan();
     generate();
@@ -1677,15 +1933,20 @@ button { font: inherit; color: inherit; }
       title = ty === WATER ? `${R.name}, bro` : R.name;
       text = R.text;
       col = R.surf;
+    } else if (util[i]) {
+      const K = UTIL[util[i]];
+      title = K.name;
+      text = K.text + (powered[i] ? "" : " Inte ansluten: bygg en väg inom två rutor.");
+      col = K.el ? "#e8c84a" : "#5fb2e8";
     } else if (zone[i]) {
       const Z = ZONE[zone[i]];
       col = Z.color;
       if (bld[i]) {
         title = BNAME[zone[i]][bld[i]];
-        text = `${Z.name}, nivå ${bld[i]} av 3. ${CAP[zone[i]][bld[i]]} ${Z.unit}.`;
+        text = `${Z.name}, nivå ${bld[i]} av 3. ${CAP[zone[i]][bld[i]]} ${Z.unit}.` + (powered[i] ? "" : " Saknar el.") + (watered[i] ? "" : " Saknar vatten.");
       } else {
         title = Z.empty;
-        text = hasAccess(t.x, t.y) ? "Väntar på byggnad. Det byggs när efterfrågan finns." : "Saknar väg inom två rutor. Motorväg och broar räknas inte.";
+        text = emptyReason(t.x, t.y);
       }
     } else if (ty === WATER) {
       const shallow = depth[i] <= 2;
@@ -1709,5 +1970,6 @@ button { font: inherit; color: inherit; }
   }
   function closeInfo() { info.hidden = true; selected = null; dirty = true; }
   document.getElementById("infoClose").addEventListener("click", closeInfo);
+  tick();
 })();
 </script>
