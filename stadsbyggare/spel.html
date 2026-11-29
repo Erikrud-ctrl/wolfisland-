@@ -121,6 +121,33 @@ button { font: inherit; color: inherit; }
 .demand .sup span.bad { color: var(--bad); }
 .demand .sup svg { width: 12px; height: 12px; flex: none; }
 
+.money {
+  position: absolute;
+  top: 78px;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  display: flex; align-items: center; gap: 2px; padding: 3px;
+}
+.mbtn {
+  border: 0; background: transparent; text-align: left; cursor: pointer;
+  padding: 4px 8px 4px 11px; border-radius: 10px;
+  display: flex; flex-direction: column; gap: 1px;
+}
+.mbtn:focus-visible { outline: 2px solid var(--accent); }
+.mbtn b { font-family: var(--display); font-size: 1.2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mbtn b.neg, .bud .neg { color: var(--bad); }
+.mbtn span { font-size: 0.72rem; color: var(--ink-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.money .iconbtn { width: 40px; height: 40px; }
+.bud { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
+.bud td { padding: 4px 0; }
+.bud td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bud tr.sum td { border-top: 1px solid var(--panel-line); font-weight: 600; padding-top: 8px; }
+.sheet h3 { margin: 4px 0 0; font-size: 0.74rem; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-dim); }
+.taxes { display: flex; flex-direction: column; gap: 10px; }
+.taxes label { display: grid; grid-template-columns: 5.2rem 1fr 2.6rem; align-items: center; gap: 10px; font-size: 0.9rem; }
+.taxes input { width: 100%; min-width: 0; accent-color: var(--accent); }
+.taxes output { text-align: right; font-variant-numeric: tabular-nums; }
+.note { margin: 0; font-size: 0.82rem; line-height: 1.35; color: var(--ink-dim); }
+
 .title { flex-direction: row; align-items: center; gap: 10px; padding-right: 6px; }
 .title .txt { display: flex; flex-direction: column; gap: 1px; }
 .title .iconbtn { pointer-events: auto; width: 40px; height: 40px; }
@@ -174,7 +201,7 @@ button { font: inherit; color: inherit; }
 .status {
   position: absolute;
   left: 50%;
-  top: 74px;
+  top: 142px;
   transform: translateX(-50%);
   max-width: calc(100% - 24px);
   padding: 8px 14px;
@@ -201,6 +228,14 @@ button { font: inherit; color: inherit; }
     <button class="iconbtn" type="button" id="worldBtn" aria-label="Ny värld">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
     </button>
+  </div>
+
+  <div class="money panel">
+    <button class="mbtn" type="button" id="moneyBtn" aria-label="Öppna budget">
+      <b id="moneyVal">30 000 kr</b>
+      <span id="moneySub">jan år 1</span>
+    </button>
+    <button class="iconbtn" type="button" id="speedBtn" aria-label="Hastighet: normal"></button>
   </div>
 
   <div class="demand panel" role="img" id="demand" aria-label="Efterfrågan på bostäder, handel och industri">
@@ -271,6 +306,28 @@ button { font: inherit; color: inherit; }
     <button class="iconbtn" type="button" id="undo" aria-label="Ångra" disabled>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13L4 8l5-5"/><path d="M4 8h10a6 6 0 010 12h-3"/></svg>
     </button>
+  </div>
+
+  <div class="dlg" id="budgetDlg" hidden>
+    <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="budgetTitle">
+      <h2 id="budgetTitle">Budget</h2>
+      <table class="bud">
+        <tr><td>Skatt bostäder</td><td id="bInc1"></td></tr>
+        <tr><td>Skatt handel</td><td id="bInc2"></td></tr>
+        <tr><td>Skatt industri</td><td id="bInc3"></td></tr>
+        <tr><td>Vägunderhåll</td><td id="bRoads"></td></tr>
+        <tr><td>El och vatten</td><td id="bUtils"></td></tr>
+        <tr class="sum"><td>Resultat per månad</td><td id="bNet"></td></tr>
+      </table>
+      <h3>Skattesats</h3>
+      <div class="taxes">
+        <label>Bostäder <input type="range" id="tax1" min="0" max="20" step="1" value="9"><output id="tax1o">9 %</output></label>
+        <label>Handel <input type="range" id="tax2" min="0" max="20" step="1" value="9"><output id="tax2o">9 %</output></label>
+        <label>Industri <input type="range" id="tax3" min="0" max="20" step="1" value="9"><output id="tax3o">9 %</output></label>
+      </div>
+      <p class="note">Högre skatt ger mer pengar men sänker efterfrågan. 9 % är neutralt. Byggnader utan el eller vatten betalar ingen skatt.</p>
+      <div class="actions"><button class="btn primary" type="button" id="budgetClose">Stäng</button></div>
+    </div>
   </div>
 
   <div class="dlg" id="worldDlg" hidden>
@@ -368,6 +425,8 @@ button { font: inherit; color: inherit; }
   const inU = (x, y) => x >= U.x0 && x < U.x1 && y >= U.y0 && y < U.y1;
 
   const isWater = new Uint8Array(N * N);
+  const fixed = new Uint8Array(N * N);   // inkommande motorväg, kan inte rivas
+  let hwy = { x: U.x0 + 2, y: 48 };      // motorvägens slut i startområdet
   const waterAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isWater[idx(x, y)] === 1;
   // Bygger hela terrängen från världstyp och frö. Anropas när sprites finns.
   function generate() {
@@ -417,10 +476,27 @@ button { font: inherit; color: inherit; }
         else type[i] = m > W.forest ? FOREST : m < W.meadow ? MEADOW : GRASS;
       }
     }
+    // Inkommande motorväg från kartans kant in i startområdet
+    fixed.fill(0);
+    let hy = 48, best = 1e9;
+    for (let y = U.y0 + 4; y < U.y1 - 4; y++) {
+      let dry = true, wet = 0;
+      for (let x = U.x0; x < U.x0 + 5; x++) if (isWater[idx(x, y)]) dry = false;
+      if (!dry) continue;
+      for (let x = 0; x < U.x0; x++) wet += isWater[idx(x, y)];
+      const score = wet * 2 + Math.abs(y - 48);
+      if (score < best) { best = score; hy = y; }
+    }
+    hwy = { x: U.x0 + 2, y: hy };
+    for (let x = 0; x <= hwy.x; x++) {
+      const i = idx(x, hy);
+      road[i] = HIGHWAY; fixed[i] = 1; axis[i] = isWater[i] ? 1 : 0;
+    }
     for (let y = 0; y < N; y++) {
       for (let x = 0; x < N; x++) {
         const i = idx(x, y), t = type[i];
         trees[i] = null;
+        if (fixed[i]) continue;
         const r = mulberry32(i * 7919 + seed);
         const list = [];
         const add = sp => list.push({ u: 0.18 + r() * 0.64, v: 0.18 + r() * 0.64, sp });
@@ -491,6 +567,17 @@ button { font: inherit; color: inherit; }
   const lack = new Uint8Array(N * N);     // antal tick utan el eller vatten
   const comp = new Int16Array(N * N);     // vilket vägnät rutan tillhör
 
+  // ---------- Ekonomi ----------
+  const START_MONEY = 30000, MONTH_TICKS = 30;
+  const RCOST = { 1: 10, 2: 25, 3: 60, 4: 150 }, RUP = { 1: 0.1, 2: 0.3, 3: 0.6, 4: 1.2 };
+  const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000 }, UUP = { 1: 60, 2: 320, 3: 45, 4: 180 };
+  const TAXBASE = { 1: 40, 2: 60, 3: 50 };   // kr per invånare/jobb och månad vid 100 % skatt
+  const ZONE_COST = 5, RAZE_COST = 5;
+  let money = START_MONEY, month = 0, monthTick = 0, speed = 1;
+  const taxes = { 1: 9, 2: 9, 3: 9 };
+  const budget = { inc: [0, 0, 0, 0], roads: 0, utils: 0, net: 0 };
+  const fmt = n => `${Math.round(n).toLocaleString("sv-SE")} kr`;
+
   // Sparat läge
   const SAVE_KEY = "nystad-v1";
   let saveTimer = 0;
@@ -499,7 +586,7 @@ button { font: inherit; color: inherit; }
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util) }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util), m: money, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
@@ -514,12 +601,15 @@ button { font: inherit; color: inherit; }
   }
   function applySave(d) {
     try {
-      for (let i = 0; i < N * N; i++) { road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
+      for (let i = 0; i < N * N; i++) { if (fixed[i]) continue; road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
+      if (Number.isFinite(d.m)) money = d.m;
+      if (Number.isFinite(d.mo)) month = d.mo | 0;
+      if (Array.isArray(d.tx)) for (let k = 1; k <= 3; k++) if (Number.isFinite(d.tx[k - 1])) taxes[k] = clamp(d.tx[k - 1] | 0, 0, 20);
       for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
       const ok = k => typeof d[k] === "string" && d[k].length === N * N;
       if (ok("z") && ok("b") && ok("v")) {
         for (let i = 0; i < N * N; i++) {
-          zone[i] = clamp(+d.z[i] || 0, 0, 3);
+          zone[i] = fixed[i] ? 0 : clamp(+d.z[i] || 0, 0, 3);
           bld[i] = zone[i] ? clamp(+d.b[i] || 0, 0, 3) : 0;
           bvar[i] = clamp(+d.v[i] || 0, 0, 3);
         }
@@ -1048,7 +1138,8 @@ button { font: inherit; color: inherit; }
   const canvas = document.getElementById("map");
   const ctx = canvas.getContext("2d");
   let vw = 0, vh = 0, dpr = 1, bg = null;
-  const START = { x: 0, y: 48 * TH };
+  // Kameran startar vid motorvägens slut
+  const START = { get x() { return (hwy.x + 8 - hwy.y) * HW; }, get y() { return (hwy.x + 8 + hwy.y) * HH; } };
   const cam = { x: START.x, y: START.y, z: 1 };
   let target = null;
   let dirty = true, showGrid = false, selected = null;
@@ -1294,6 +1385,13 @@ button { font: inherit; color: inherit; }
     polyRect(U.x0, U.y0, U.x1, U.y1); ctx.stroke();
     ctx.restore();
 
+    if (!hwyLinked) {
+      const g = gridPoint(hwy.x + 1, hwy.y);
+      tilePath(g.x, g.y, z);
+      ctx.fillStyle = `rgba(232,184,74,${(0.3 + 0.2 * Math.sin(time * 0.005)).toFixed(3)})`; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#e8b84a"; ctx.stroke();
+    }
+
     // Träd
     const lod = z < 0.3;
     for (let s = 0; s < 2 * N - 1; s++) {
@@ -1383,8 +1481,8 @@ button { font: inherit; color: inherit; }
       clampCam(); dirty = true;
     }
     simAcc += dt;
-    if (simAcc >= 700) { simAcc = 0; if (!plan) tick(); }
-    const animate = cam.z > 0.7 && waterVisible > 0 && !reduceMotion;
+    if (simAcc >= 700 / (speed || 1)) { simAcc = 0; if (!plan) tick(); }
+    const animate = ((cam.z > 0.7 && waterVisible > 0) || !hwyLinked) && !reduceMotion;
     if (dirty || (animate && t - lastDraw > 60)) { render(t); lastDraw = t; dirty = false; }
     requestAnimationFrame(frame);
   }
@@ -1433,20 +1531,23 @@ button { font: inherit; color: inherit; }
     }
     return -1;
   }
-  let remEl = new Float32Array(0), remWa = new Float32Array(0);
+  let remEl = new Float32Array(0), remWa = new Float32Array(0), netConn = [], hwyLinked = true;
   const supEl = document.getElementById("supEl"), supWa = document.getElementById("supWa");
   function tick() {
     // 1. Dela in vägarna i sammanhängande nät
     comp.fill(-1);
-    let nc = 0;
-    const stack = [];
+    let nc = 0, roadUp = 0, utilUp = 0;
+    const stack = [], conn = [], taxU = [0, 0, 0, 0];
+    const run = speed > 0;
     for (let y = U.y0; y < U.y1; y++) {
       for (let x = U.x0; x < U.x1; x++) {
         const i = idx(x, y);
+        if (road[i] && !fixed[i]) roadUp += RUP[road[i]] * (type[i] === WATER ? 3 : 1);
         if (!road[i] || comp[i] !== -1) continue;
-        comp[i] = nc; stack.push(i);
+        comp[i] = nc; stack.push(i); conn[nc] = 0;
         while (stack.length) {
           const c = stack.pop(), qx = c % N, qy = (c / N) | 0;
+          if (fixed[c]) conn[nc] = 1;
           for (const [dx, dy] of DIRS) {
             const nx = qx + dx, ny = qy + dy;
             if (!inU(nx, ny)) continue;
@@ -1464,6 +1565,7 @@ button { font: inherit; color: inherit; }
       for (let x = U.x0; x < U.x1; x++) {
         const i = idx(x, y), ut = util[i];
         if (!ut) continue;
+        utilUp += UUP[ut];
         const c = netOf(x, y, true);
         powered[i] = c >= 0 ? 1 : 0;
         if (c < 0) continue;
@@ -1480,7 +1582,7 @@ button { font: inherit; color: inherit; }
         if (!z) continue;
         if (bld[i]) {
           built.push(i);
-          if (age[i] < 65000) age[i]++;
+          if (run && age[i] < 65000) age[i]++;
           const cap = CAP[z][bld[i]];
           if (z === 1) pop += cap; else if (z === 2) cj += cap; else ij += cap;
           const c = netOf(x, y, false), ne = EL[z][bld[i]], nw = WA[z][bld[i]];
@@ -1489,22 +1591,24 @@ button { font: inherit; color: inherit; }
           if (pw) { capWa[c] -= nw; waUse += nw; } else lackWa++;
           if (powered[i] !== (pe ? 1 : 0) || watered[i] !== (pw ? 1 : 0)) changed = true;
           powered[i] = pe ? 1 : 0; watered[i] = pw ? 1 : 0;
-          if (pe && pw) lack[i] = 0; else if (lack[i] < 250) lack[i]++;
+          if (pe && pw) taxU[z] += cap;
+          if (pe && pw) lack[i] = 0; else if (run && lack[i] < 250) lack[i]++;
         } else if (!road[i] && netOf(x, y, false) >= 0) empty[z].push(i);
       }
     }
-    demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40, -1, 1);
-    demand[2] = clamp((pop * 0.3 - cj + 2) / 20, -1, 1);
-    demand[3] = clamp((pop * 0.45 - ij + 4) / 25, -1, 1);
+    const taxDrag = z => (taxes[z] - 9) * 0.04;
+    demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40 - taxDrag(1), -1, 1);
+    demand[2] = clamp((pop * 0.3 - cj + 2) / 20 - taxDrag(2), -1, 1);
+    demand[3] = clamp((pop * 0.45 - ij + 4) / 25 - taxDrag(3), -1, 1);
     // 4. Nya byggnader där det finns väg, el, vatten och efterfrågan
     for (let z = 1; z <= 3; z++) {
       const d = demand[z], list = empty[z];
-      if (d <= 0.05 || !list.length) continue;
+      if (!run || d <= 0.05 || !list.length) continue;
       let n = 1 + Math.floor(d * 2), tries = 8;
       while (n > 0 && tries-- > 0 && list.length) {
         const i = list.splice((Math.random() * list.length) | 0, 1)[0];
         const c = netOf(i % N, (i / N) | 0, false), ne = EL[z][1], nw = WA[z][1];
-        if (c < 0 || capEl[c] < ne || capWa[c] < nw) continue;
+        if (c < 0 || !conn[c] || capEl[c] < ne || capWa[c] < nw) continue;
         capEl[c] -= ne; capWa[c] -= nw; elUse += ne; waUse += nw;
         bld[i] = 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; lack[i] = 0; powered[i] = 1; watered[i] = 1;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
@@ -1512,7 +1616,7 @@ button { font: inherit; color: inherit; }
       }
     }
     // 5. Uppgradering och övergivna hus
-    for (let k = 0; k < Math.min(built.length, 5); k++) {
+    for (let k = 0; k < (run ? Math.min(built.length, 5) : 0); k++) {
       const i = built[(Math.random() * built.length) | 0];
       const x = i % N, y = (i / N) | 0, z = zone[i], lvl = bld[i];
       if (!lvl) continue;
@@ -1520,12 +1624,23 @@ button { font: inherit; color: inherit; }
       if (c < 0 || (lack[i] > 40 && Math.random() < 0.5)) { bld[i] = 0; age[i] = 0; lack[i] = 0; changed = true; continue; }
       if (lvl < 3 && powered[i] && watered[i] && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2) {
         const de = EL[z][lvl + 1] - EL[z][lvl], dw = WA[z][lvl + 1] - WA[z][lvl];
-        if (capEl[c] < de || capWa[c] < dw) continue;
+        if (!conn[c] || capEl[c] < de || capWa[c] < dw) continue;
         capEl[c] -= de; capWa[c] -= dw; elUse += de; waUse += dw;
         bld[i] = lvl + 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; changed = true;
       }
     }
-    remEl = capEl; remWa = capWa;
+    remEl = capEl; remWa = capWa; netConn = conn;
+    hwyLinked = [[1, 0], [0, 1], [0, -1]].some(([dx, dy]) => { const j = idx(hwy.x + dx, hwy.y + dy); return road[j] && !fixed[j]; });
+    for (let z = 1; z <= 3; z++) budget.inc[z] = taxU[z] * TAXBASE[z] * taxes[z] / 100;
+    budget.roads = roadUp; budget.utils = utilUp;
+    budget.net = Math.round(budget.inc[1] + budget.inc[2] + budget.inc[3] - roadUp - utilUp);
+    if (run && ++monthTick >= MONTH_TICKS) {
+      monthTick = 0; month++; money += budget.net;
+      saveSoon();
+      if (money < 0) showStatus("Kassan är tom. Höj skatten eller riv dyra anläggningar.", 4500, true);
+    }
+    updateMoney();
+    if (!budgetDlg.hidden) renderBudget();
     population = pop;
     updateHud();
     supEl.lastElementChild.textContent = `${elUse}/${elCap}`;
@@ -1537,6 +1652,7 @@ button { font: inherit; color: inherit; }
   function emptyReason(x, y) {
     if (!hasAccess(x, y)) return "Saknar väg inom två rutor. Motorväg och broar räknas inte.";
     const c = netOf(x, y, false);
+    if (!netConn[c]) return "Vägnätet är inte anslutet till motorvägen. Ingen kan flytta hit.";
     if (!(remEl[c] >= 1)) return "Vägnätet saknar ledig el. Bygg ett kraftverk intill en väg.";
     if (!(remWa[c] >= 1)) return "Vägnätet saknar ledigt vatten. Bygg vattentorn eller pump intill en väg.";
     return "Väntar på byggnad. Det byggs när efterfrågan finns.";
@@ -1604,7 +1720,7 @@ button { font: inherit; color: inherit; }
   }
   for (const b of utilBtns) b.addEventListener("click", () => {
     setUtilType(+b.dataset.util);
-    showStatus(`${UTIL[utilType].name} · ${UTIL[utilType].text}`, 3500);
+    showStatus(`${UTIL[utilType].name} · ${fmt(UCOST[utilType])} · ${UTIL[utilType].text}`, 3500);
   });
   setUtilType(1);
   for (const b of toolBtns) b.addEventListener("click", () => setTool(b.dataset.tool));
@@ -1612,7 +1728,7 @@ button { font: inherit; color: inherit; }
     roadType = rt;
     for (const b of pickBtns) b.setAttribute("aria-pressed", String(+b.dataset.road === rt));
   }
-  for (const b of pickBtns) b.addEventListener("click", () => { setRoadType(+b.dataset.road); showStatus(`${ROAD[roadType].name} · Dra för att bygga`, 2000); });
+  for (const b of pickBtns) b.addEventListener("click", () => { setRoadType(+b.dataset.road); showStatus(`${ROAD[roadType].name} · ${fmt(RCOST[roadType])} per ruta · Dra för att bygga`, 2500); });
   setRoadType(STREET);
 
   // L-formad sträcka: längsta riktningen först
@@ -1647,7 +1763,8 @@ button { font: inherit; color: inherit; }
   const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   function computePlan() {
     preview = new Map(); previewAxis = new Map(); previewTint = new Map();
-    const p = { tiles: [], error: null, bridges: 0, count: 0 };
+    const p = { tiles: [], error: null, bridges: 0, count: 0, cost: 0 };
+    const broke = () => `Inte råd. Kostar ${fmt(p.cost)}.`;
     if (tool === "util") {
       const t = drag.b, i = idx(t.x, t.y);
       let err = null;
@@ -1660,10 +1777,12 @@ button { font: inherit; color: inherit; }
         for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (waterAt(t.x + dx, t.y + dy)) near = true;
         if (!near) err = "Pumpen måste stå intill vatten.";
       }
+      p.cost = UCOST[utilType];
+      if (!err && p.cost > money) err = broke();
       p.error = err; p.tiles.push({ i }); p.count = 1;
       previewTint.set(i, err ? "bad" : "ok");
       if (err) showStatus(err, 0, true);
-      else showStatus(netOf(t.x, t.y, true) >= 0 || hasRoadNear(t.x, t.y) ? UTIL[utilType].name : `${UTIL[utilType].name} · Ingen väg inom två rutor`);
+      else showStatus(hasRoadNear(t.x, t.y) ? `${UTIL[utilType].name} · ${fmt(p.cost)}` : `${UTIL[utilType].name} · ${fmt(p.cost)} · Ingen väg inom två rutor`);
       plan = p; dirty = true;
       return;
     }
@@ -1676,7 +1795,9 @@ button { font: inherit; color: inherit; }
         if (zoneType ? zone[i] !== zoneType : zone[i] > 0) { p.tiles.push({ i }); previewTint.set(i, zoneType ? "z" + zoneType : "del"); }
       }
       p.count = p.tiles.length;
-      if (p.count) showStatus(`${zoneType ? ZONE[zoneType].name : "Ta bort zon"} · ${plural(p.count, "ruta", "rutor")}`, 0, !zoneType);
+      p.cost = zoneType ? p.count * ZONE_COST : 0;
+      if (p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
+      else if (p.count) showStatus(`${zoneType ? ZONE[zoneType].name : "Ta bort zon"} · ${plural(p.count, "ruta", "rutor")}${p.cost ? " · " + fmt(p.cost) : ""}`, 0, !zoneType);
       else showStatus(zoneType ? "Här går det inte att zona" : "Ingen zon här");
       plan = p; dirty = true;
       return;
@@ -1686,6 +1807,7 @@ button { font: inherit; color: inherit; }
       for (const s of path) {
         const i = idx(s.x, s.y);
         let err = null;
+        if (fixed[i]) continue;
         if (!inU(s.x, s.y)) err = "Låst område. Bygg inom ditt område.";
         else if (type[i] === WATER) {
           if (s.ax === 0 || s.ax === 3) err = "Broar måste vara raka. Dra över vattnet.";
@@ -1693,8 +1815,10 @@ button { font: inherit; color: inherit; }
         }
         if (err) { p.error = p.error || err; previewTint.set(i, "bad"); continue; }
         p.tiles.push({ i, ax: type[i] === WATER ? s.ax : 0 });
+        if (road[i] !== roadType) p.cost += RCOST[roadType] * (type[i] === WATER ? 4 : 1);
         previewTint.set(i, "ok");
       }
+      if (!p.error && p.cost > money) p.error = broke();
       if (!p.error) {
         for (const t of p.tiles) {
           preview.set(t.i, roadType);
@@ -1703,17 +1827,19 @@ button { font: inherit; color: inherit; }
       }
       p.count = p.tiles.length;
       if (p.error) showStatus(p.error, 0, true);
-      else showStatus(`${ROAD[roadType].name} · ${p.count} ${p.count === 1 ? "ruta" : "rutor"}${p.bridges ? ` · bro ${p.bridges}` : ""}`);
+      else showStatus(`${ROAD[roadType].name} · ${plural(p.count, "ruta", "rutor")}${p.bridges ? ` · bro ${p.bridges}` : ""} · ${fmt(p.cost)}`);
     } else {
       for (const s of path) {
         const i = idx(s.x, s.y);
-        if (!inU(s.x, s.y) || !(road[i] || zone[i] || util[i])) continue;
+        if (!inU(s.x, s.y) || fixed[i] || !(road[i] || zone[i] || util[i])) continue;
         p.tiles.push({ i });
         if (road[i]) preview.set(i, 0);
         previewTint.set(i, "del");
       }
       p.count = p.tiles.length;
-      if (p.count) showStatus(`Riv · ${plural(p.count, "ruta", "rutor")}`, 0, true);
+      p.cost = p.count * RAZE_COST;
+      if (p.cost > money) { p.error = broke(); showStatus(p.error, 0, true); }
+      else if (p.count) showStatus(`Riv · ${plural(p.count, "ruta", "rutor")} · ${fmt(p.cost)}`, 0, true);
       else showStatus("Inget att riva här");
     }
     plan = p;
@@ -1745,6 +1871,7 @@ button { font: inherit; color: inherit; }
       } else if (road[i]) { road[i] = 0; axis[i] = 0; }
       else { zone[i] = 0; bld[i] = 0; util[i] = 0; }
     }
+    changes.cost = p.cost; money -= p.cost; updateMoney();
     undoStack.push(changes);
     if (undoStack.length > 30) undoStack.shift();
     undoBtn.disabled = false;
@@ -1763,6 +1890,7 @@ button { font: inherit; color: inherit; }
       road[c.i] = c.road; axis[c.i] = c.axis; trees[c.i] = c.trees; cleared[c.i] = c.cleared;
       zone[c.i] = c.zone; bld[c.i] = c.bld; bvar[c.i] = c.bvar; util[c.i] = c.util;
     }
+    money += changes.cost || 0; updateMoney();
     undoBtn.disabled = undoStack.length === 0;
     save();
     showStatus("Ångrat", 1200);
@@ -1875,6 +2003,56 @@ button { font: inherit; color: inherit; }
     dirty = true;
   });
 
+  // ---------- Pengar, tid och budget ----------
+  const MONTHS = ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aug", "sep", "okt", "nov", "dec"];
+  const moneyVal = document.getElementById("moneyVal"), moneySub = document.getElementById("moneySub");
+  const budgetDlg = document.getElementById("budgetDlg");
+  const signed = n => `${n >= 0 ? "+" : "−"}${fmt(Math.abs(n))}`;
+  function updateMoney() {
+    moneyVal.textContent = fmt(money);
+    moneyVal.classList.toggle("neg", money < 0);
+    moneySub.textContent = `${MONTHS[month % 12]} år ${1 + Math.floor(month / 12)} · ${signed(budget.net)}/mån`;
+  }
+  function renderBudget() {
+    for (let z = 1; z <= 3; z++) document.getElementById("bInc" + z).textContent = signed(budget.inc[z]);
+    document.getElementById("bRoads").textContent = signed(-budget.roads);
+    document.getElementById("bUtils").textContent = signed(-budget.utils);
+    const net = document.getElementById("bNet");
+    net.textContent = signed(budget.net);
+    net.classList.toggle("neg", budget.net < 0);
+  }
+  function syncTaxUI() {
+    for (let z = 1; z <= 3; z++) {
+      document.getElementById("tax" + z).value = taxes[z];
+      document.getElementById("tax" + z + "o").textContent = `${taxes[z]} %`;
+    }
+  }
+  for (let z = 1; z <= 3; z++) {
+    document.getElementById("tax" + z).addEventListener("input", e => {
+      taxes[z] = clamp(+e.target.value | 0, 0, 20);
+      syncTaxUI(); tick(); saveSoon();
+    });
+  }
+  document.getElementById("moneyBtn").addEventListener("click", () => { syncTaxUI(); renderBudget(); budgetDlg.hidden = false; });
+  document.getElementById("budgetClose").addEventListener("click", () => { budgetDlg.hidden = true; });
+  budgetDlg.addEventListener("click", e => { if (e.target === budgetDlg) budgetDlg.hidden = true; });
+
+  const speedBtn = document.getElementById("speedBtn");
+  const SPEEDS = [
+    [1, "Hastighet: normal", '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>'],
+    [3, "Hastighet: snabb", '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5l8 7-8 7zM13 5l8 7-8 7z"/></svg>'],
+    [0, "Pausat", '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>'],
+  ];
+  let speedIx = 0;
+  function setSpeed(ix) {
+    speedIx = ix; speed = SPEEDS[ix][0];
+    speedBtn.setAttribute("aria-label", SPEEDS[ix][1]);
+    speedBtn.innerHTML = SPEEDS[ix][2];
+    speedBtn.setAttribute("aria-pressed", String(speed === 0));
+  }
+  speedBtn.addEventListener("click", () => { setSpeed((speedIx + 1) % SPEEDS.length); showStatus(SPEEDS[speedIx][1], 1400); });
+  setSpeed(0);
+
   // ---------- Ny värld ----------
   const worldDlg = document.getElementById("worldDlg");
   const worldList = document.getElementById("worldList");
@@ -1900,6 +2078,8 @@ button { font: inherit; color: inherit; }
     seed = 1 + ((Math.random() * 999983) | 0);
     for (const a of [road, axis, cleared, zone, bld, bvar, age, util, powered, watered, lack]) a.fill(0);
     undoStack.length = 0; undoBtn.disabled = true;
+    money = START_MONEY; month = 0; monthTick = 0;
+    taxes[1] = taxes[2] = taxes[3] = 9; syncTaxUI();
     clearPlan();
     generate();
     save();
@@ -1908,7 +2088,7 @@ button { font: inherit; color: inherit; }
     setTool("hand");
     cam.x = START.x; cam.y = START.y; cam.z = homeZoom(); target = null; coasting = false;
     tick();
-    showStatus(`Ny värld: ${WORLDS[world].name}`, 2500);
+    showStatus(`Ny värld: ${WORLDS[world].name} · Bygg en väg från motorvägens slut`, 6000);
     dirty = true;
   });
 
@@ -1930,8 +2110,8 @@ button { font: inherit; color: inherit; }
     let title, text, col;
     if (road[i]) {
       const R = ROAD[road[i]];
-      title = ty === WATER ? `${R.name}, bro` : R.name;
-      text = R.text;
+      title = fixed[i] ? "Inkommande motorväg" : ty === WATER ? `${R.name}, bro` : R.name;
+      text = fixed[i] ? "Härifrån kommer nya invånare och företag. Anslut ditt vägnät till motorvägens slut. Den kan inte rivas." : R.text;
       col = R.surf;
     } else if (util[i]) {
       const K = UTIL[util[i]];
@@ -1970,6 +2150,8 @@ button { font: inherit; color: inherit; }
   }
   function closeInfo() { info.hidden = true; selected = null; dirty = true; }
   document.getElementById("infoClose").addEventListener("click", closeInfo);
+  syncTaxUI();
   tick();
+  if (!hwyLinked) { introDone = true; showStatus("Bygg en väg från motorvägens slut för att få inflyttning", 9000); }
 })();
 </script>
