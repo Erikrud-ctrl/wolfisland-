@@ -354,6 +354,18 @@ button { font: inherit; color: inherit; }
     </div>
   </div>
 
+  <div class="dlg" id="setDlg" hidden>
+    <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+      <h2 id="setTitle">Inställningar</h2>
+      <label class="check"><input type="checkbox" id="setNight"> Dag och natt</label>
+      <label class="check"><input type="checkbox" id="setWeather"> Väder</label>
+      <label class="check"><input type="checkbox" id="setSfx"> Ljudeffekter och miljöljud</label>
+      <label class="check"><input type="checkbox" id="setMusic"> Musik</label>
+      <p class="note">Dag, natt och väder påverkar bara utseendet. Ljudet startar första gången du trycker på skärmen.</p>
+      <div class="actions"><button class="btn primary" type="button" id="setClose">Stäng</button></div>
+    </div>
+  </div>
+
   <div class="dlg" id="slotDlg" hidden>
     <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="slotTitle">
       <h2 id="slotTitle">Dina städer</h2>
@@ -391,6 +403,9 @@ button { font: inherit; color: inherit; }
     <div class="sep"></div>
     <button class="iconbtn" id="center" type="button" aria-label="Centrera på staden">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <button class="iconbtn" id="settingsBtn" type="button" aria-label="Inställningar">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg>
     </button>
     <button class="iconbtn" id="traffic" type="button" aria-label="Visa trafik" aria-pressed="false">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 16l1.500-5h11L19 16"/><rect x="3.500" y="16" width="17" height="4" rx="1.500"/><path d="M7 20v1.500M17 20v1.500"/></svg>
@@ -1580,6 +1595,8 @@ button { font: inherit; color: inherit; }
       }
     }
 
+    drawFx(z);
+
     // Skyltar på områden som går att köpa
     if (z < 1.3) {
       ctx.font = '600 13px "Barlow", system-ui, sans-serif';
@@ -1649,11 +1666,15 @@ button { font: inherit; color: inherit; }
       clampCam(); dirty = true;
     }
     updateCars(dt);
+    updateFx(dt);
     simAcc += dt;
     if (simAcc >= 700 / (speed || 1)) { simAcc = 0; if (!plan) tick(); }
     const carsOn = cars.length > 0 && cam.z >= 0.4 && speed > 0;
-    const animate = ((cam.z > 0.7 && waterVisible > 0) || !hwyLinked || carsOn) && !reduceMotion;
-    if (dirty || (animate && t - lastDraw > (carsOn ? 30 : 60))) { render(t); lastDraw = t; dirty = false; }
+    const precip = settings.weather && (weather === "regn" || weather === "sno");
+    const fast = (carsOn || precip) && !reduceMotion;
+    const slow = ((cam.z > 0.7 && waterVisible > 0) || !hwyLinked || (settings.weather && weather === "moln")) && !reduceMotion;
+    const gap = fast ? 30 : slow ? 60 : settings.night ? 400 : 0;
+    if (dirty || (gap && t - lastDraw > gap)) { render(t); lastDraw = t; dirty = false; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
@@ -1966,6 +1987,7 @@ button { font: inherit; color: inherit; }
   const pickBtns = [...pick.querySelectorAll("[data-road]")];
   function setTool(t) {
     tool = t;
+    sfx("click");
     for (const b of toolBtns) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
     pick.hidden = t !== "road";
     zonePick.hidden = t !== "zone";
@@ -2148,7 +2170,7 @@ button { font: inherit; color: inherit; }
     const kind = tool === "service" ? "util" : tool;
     clearPlan();
     if (!p) return;
-    if (p.error) { showStatus(p.error, 2200, true); return; }
+    if (p.error) { showStatus(p.error, 2200, true); sfx("error"); return; }
     if (!p.count) { hideStatus(); return; }
     const changes = [];
     for (const t of p.tiles) {
@@ -2177,6 +2199,7 @@ button { font: inherit; color: inherit; }
     showStatus(kind === "util" ? `Byggt: ${UTIL[utilType].name.toLowerCase()}` : kind === "road" ? `Byggt: ${n} ${ROAD[roadType].name.toLowerCase()}`
       : kind === "zone" ? (zoneType ? `Zonat: ${n} ${ZONE[zoneType].name.toLowerCase()}` : `Zon borttagen: ${n}`)
       : `Rivet: ${n}`, 1600);
+    sfx(kind === "road" ? "road" : kind === "zone" ? "zone" : kind === "util" ? "build" : "raze");
     dirty = true;
   }
   undoBtn.addEventListener("click", () => {
@@ -2190,7 +2213,7 @@ button { font: inherit; color: inherit; }
     money += changes.cost || 0; updateMoney();
     undoBtn.disabled = undoStack.length === 0;
     save();
-    showStatus("Ångrat", 1200);
+    showStatus("Ångrat", 1200); sfx("undo");
     dirty = true;
   });
 
@@ -2474,12 +2497,244 @@ button { font: inherit; color: inherit; }
   buyBtn.addEventListener("click", () => {
     if (buyPlot < 0 || !buyable(buyPlot)) return;
     const price = freeMoney ? 0 : plotPrice();
-    if (price > money) { showStatus(`Inte råd. Området kostar ${fmt(price)}.`, 2500, true); return; }
+    if (price > money) { showStatus(`Inte råd. Området kostar ${fmt(price)}.`, 2500, true); sfx("error"); return; }
     money -= price; own[buyPlot] = 1; buyPlot = -1;
     recalcU(); updateMoney(); save(); closeInfo(); tick();
-    showStatus("Området är ditt. Nu kan du bygga här.", 3000);
+    showStatus("Området är ditt. Nu kan du bygga här.", 3000); sfx("coin");
     dirty = true;
   });
+
+  // ---------- Inställningar ----------
+  const settings = { night: true, weather: true, sfx: true, music: true };
+  try {
+    const d = JSON.parse(localStorage.getItem("nystad-settings") || "null");
+    if (d) for (const k of Object.keys(settings)) if (typeof d[k] === "boolean") settings[k] = d[k];
+  } catch (e) { /* standardval */ }
+  const setDlg = document.getElementById("setDlg");
+  const SETMAP = { setNight: "night", setWeather: "weather", setSfx: "sfx", setMusic: "music" };
+  for (const id of Object.keys(SETMAP)) {
+    const el = document.getElementById(id);
+    el.checked = settings[SETMAP[id]];
+    el.addEventListener("change", () => {
+      settings[SETMAP[id]] = el.checked;
+      try { localStorage.setItem("nystad-settings", JSON.stringify(settings)); } catch (e) { /* ok */ }
+      if (id === "setWeather" && !el.checked) { weather = "klart"; wLeft = 30000; }
+      applyAudio(); dirty = true;
+    });
+  }
+  document.getElementById("settingsBtn").addEventListener("click", () => { setDlg.hidden = false; });
+  document.getElementById("setClose").addEventListener("click", () => { setDlg.hidden = true; });
+  setDlg.addEventListener("click", e => { if (e.target === setDlg) setDlg.hidden = true; });
+
+  // ---------- Dag, natt och väder ----------
+  const DAY_MS = 100000;
+  let dayT = DAY_MS * 0.1, nightAmt = 0;
+  let weather = "klart", wLeft = 30000, wAge = 0, wInt = 0;
+  const smooth = v => { const c = clamp(v, 0, 1); return c * c * (3 - 2 * c); };
+  const clouds = [];
+  for (let k = 0; k < 7; k++) clouds.push({ x: (Math.random() * 2 - 1) * N * HW, y: Math.random() * N * TH, r: 240 + Math.random() * 260 });
+  const drops = [];
+  for (let k = 0; k < 130; k++) drops.push({ x: Math.random(), y: Math.random(), s: 0.7 + Math.random() * 0.6 });
+  function pickWeather() {
+    const r = Math.random(), mo = month % 12, winter = mo === 11 || mo <= 1;
+    if (!settings.weather) weather = "klart";
+    else if (WORLDS[world].desert) weather = r < 0.8 ? "klart" : r < 0.95 ? "moln" : "regn";
+    else weather = r < 0.5 ? "klart" : r < 0.72 ? "moln" : winter ? "sno" : "regn";
+    wLeft = 35000 + Math.random() * 40000; wAge = 0;
+    applyAudio();
+  }
+  function updateFx(dt) {
+    if (speed) {
+      dayT += dt * (speed > 1 ? 1.8 : 1);
+      wLeft -= dt; wAge += dt;
+      if (wLeft <= 0) pickWeather();
+    }
+    const ph = (dayT / DAY_MS) % 1;
+    nightAmt = ph < 0.55 ? 0 : ph < 0.66 ? smooth((ph - 0.55) / 0.11) : ph < 0.9 ? 1 : 1 - smooth((ph - 0.9) / 0.1);
+    wInt = Math.min(1, wAge / 3000, Math.max(0, wLeft) / 3000);
+    if (reduceMotion || !speed) return;
+    const rain = weather === "regn";
+    for (const c of clouds) { c.x += dt * 0.014; if (c.x > N * HW + 500) c.x = -N * HW - 500; }
+    for (const d of drops) {
+      if (rain) { d.y += dt * 0.0017 * d.s; d.x -= dt * 0.00035; }
+      else { d.y += dt * 0.00016 * d.s; d.x += Math.sin(d.y * 20 + d.s * 9) * dt * 0.00004; }
+      if (d.y > 1) { d.y -= 1; d.x = Math.random(); }
+      if (d.x < 0) d.x += 1; else if (d.x > 1) d.x -= 1;
+    }
+  }
+  const glow = (() => {
+    const cv = newCanvas(64, 64), c = cv.getContext("2d");
+    const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, "rgba(255,220,140,0.95)"); g.addColorStop(0.35, "rgba(255,190,90,0.4)"); g.addColorStop(1, "rgba(255,170,60,0)");
+    c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+    return cv;
+  })();
+  const GLOW_H = [12, 7, 15, 34];
+  function drawFx(z) {
+    const cx = vw / 2, cy = vh / 2;
+    const wOn = settings.weather && weather !== "klart" && wInt > 0;
+    if (wOn) {
+      ctx.fillStyle = `rgba(0,12,24,${(0.14 * wInt).toFixed(3)})`;
+      for (const c of clouds) {
+        const sx = (c.x - cam.x) * z + cx, sy = (c.y - cam.y) * z + cy, r = c.r * z;
+        if (sx < -r || sx > vw + r || sy < -r || sy > vh + r) continue;
+        ctx.beginPath(); ctx.ellipse(sx, sy, r, r * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      if (weather === "regn") { ctx.fillStyle = `rgba(40,52,74,${(0.2 * wInt).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); }
+      if (weather === "sno") { ctx.fillStyle = `rgba(232,238,250,${(0.16 * wInt).toFixed(3)})`; ctx.fillRect(0, 0, vw, vh); }
+    }
+    const a = settings.night ? nightAmt : 0;
+    if (a > 0.01) {
+      const L = (d, n) => Math.round(d + (n - d) * a);
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = `rgb(${L(255, 62)},${L(255, 84)},${L(255, 150)})`;
+      ctx.fillRect(0, 0, vw, vh);
+      ctx.globalCompositeOperation = "source-over";
+    }
+    if (a > 0.2) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = (a - 0.2) / 0.8;
+      const put = (gx, gy, lift, size) => {
+        const g = gridPoint(gx, gy);
+        if (g.x < -size || g.x > vw + size || g.y < -size || g.y - lift > vh + size) return;
+        ctx.drawImage(glow, g.x - size / 2, g.y - lift - size / 2, size, size);
+      };
+      for (let y = U.y0; y < U.y1; y++) {
+        for (let x = U.x0; x < U.x1; x++) {
+          const i = idx(x, y);
+          if (road[i]) { if (road[i] >= 2 && ((x + y) & 1) === 0) put(x + 0.5, y + 0.5, 3 * z, 26 * z); continue; }
+          const b = zone[i] ? bld[i] : 0;
+          if (b) { if (powered[i]) put(x + 0.5, y + 0.5, GLOW_H[b] * z, (24 + 9 * b) * z); }
+          else if (util[i] && util[i] !== 9) put(x + 0.5, y + 0.5, 12 * z, 30 * z);
+        }
+      }
+      if (z >= 0.4) for (const c of cars) {
+        const p0 = c.path[c.k], p1 = c.path[c.k + 1];
+        if (p1 === undefined) continue;
+        const ax = p0 % N, ay = (p0 / N) | 0, dx = (p1 % N) - ax, dy = ((p1 / N) | 0) - ay;
+        put(ax + 0.5 + dx * (c.t + 0.15) - dy * 0.14, ay + 0.5 + dy * (c.t + 0.15) + dx * 0.14, 2 * z, 13 * z);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+    if (wOn && !reduceMotion && (weather === "regn" || weather === "sno")) {
+      if (weather === "regn") {
+        ctx.strokeStyle = `rgba(190,210,235,${(0.5 * wInt).toFixed(3)})`; ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        for (const d of drops) { const x = d.x * (vw + 40), y = d.y * vh; ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 14 * d.s); }
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = `rgba(255,255,255,${(0.9 * wInt).toFixed(3)})`;
+        for (const d of drops) ctx.fillRect(d.x * vw, d.y * vh, 2 * d.s + 0.6, 2 * d.s + 0.6);
+      }
+    }
+  }
+
+  // ---------- Ljud och musik (skapas i kod, inga ljudfiler) ----------
+  let AC = null, master = null, sfxGain = null, musicGain = null, rainGain = null, windGain = null, noiseBuf = null;
+  function initAudio() {
+    if (AC) { if (AC.state === "suspended") AC.resume().catch(() => {}); return; }
+    try {
+      const C = window.AudioContext || window.webkitAudioContext;
+      if (!C) return;
+      AC = new C();
+      master = AC.createGain(); master.gain.value = 0.8; master.connect(AC.destination);
+      sfxGain = AC.createGain(); sfxGain.connect(master);
+      musicGain = AC.createGain();
+      const lp = AC.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1900;
+      const delay = AC.createDelay(1); delay.delayTime.value = 0.42;
+      const fb = AC.createGain(); fb.gain.value = 0.32;
+      const wet = AC.createGain(); wet.gain.value = 0.45;
+      musicGain.connect(lp); lp.connect(master); lp.connect(delay); delay.connect(fb); fb.connect(delay); delay.connect(wet); wet.connect(master);
+      noiseBuf = AC.createBuffer(1, AC.sampleRate * 2, AC.sampleRate);
+      const ch = noiseBuf.getChannelData(0);
+      for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+      const loop = (type, freq, q) => {
+        const src = AC.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+        const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const g = AC.createGain(); g.gain.value = 0;
+        src.connect(f); f.connect(g); g.connect(master); src.start();
+        return g;
+      };
+      windGain = loop("lowpass", 380, 0.5);
+      rainGain = loop("bandpass", 3200, 0.4);
+      applyAudio();
+      musicLoop(); birdLoop();
+    } catch (e) { AC = null; }
+  }
+  document.addEventListener("pointerdown", initAudio, true);
+  function applyAudio() {
+    if (!AC) return;
+    const t = AC.currentTime;
+    sfxGain.gain.setTargetAtTime(settings.sfx ? 1 : 0, t, 0.05);
+    musicGain.gain.setTargetAtTime(settings.music ? 1 : 0, t, 0.4);
+    windGain.gain.setTargetAtTime(settings.sfx ? 0.03 : 0, t, 1);
+    rainGain.gain.setTargetAtTime(settings.sfx && settings.weather && weather === "regn" ? 0.07 : 0, t, 1.5);
+  }
+  function tone(dest, type, f, t0, attack, dur, vol, f2) {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t0);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(vol, t0 + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g); g.connect(dest);
+    o.start(t0); o.stop(t0 + dur + 0.05);
+  }
+  function burst(t0, dur, f0, f1, vol) {
+    const src = AC.createBufferSource(); src.buffer = noiseBuf;
+    const f = AC.createBiquadFilter(); f.type = "lowpass";
+    f.frequency.setValueAtTime(f0, t0); f.frequency.exponentialRampToValueAtTime(f1, t0 + dur);
+    const g = AC.createGain();
+    g.gain.setValueAtTime(vol, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(f); f.connect(g); g.connect(sfxGain);
+    src.start(t0, Math.random()); src.stop(t0 + dur + 0.05);
+  }
+  function sfx(name) {
+    if (!AC || !settings.sfx || AC.state !== "running") return;
+    try {
+      const t = AC.currentTime + 0.01, d = sfxGain;
+      if (name === "click") tone(d, "sine", 1100, t, 0.003, 0.04, 0.05);
+      else if (name === "road") { burst(t, 0.12, 1400, 300, 0.22); tone(d, "sine", 120, t, 0.005, 0.16, 0.2, 70); }
+      else if (name === "zone") { tone(d, "triangle", 440, t, 0.005, 0.1, 0.1); tone(d, "triangle", 554, t + 0.06, 0.005, 0.12, 0.08); }
+      else if (name === "build") { burst(t, 0.1, 1800, 400, 0.15); tone(d, "sine", 523, t + 0.03, 0.005, 0.12, 0.12); tone(d, "sine", 784, t + 0.12, 0.005, 0.22, 0.11); }
+      else if (name === "raze") { burst(t, 0.3, 1500, 150, 0.3); tone(d, "sine", 90, t, 0.005, 0.25, 0.2, 45); }
+      else if (name === "error") tone(d, "square", 150, t, 0.005, 0.16, 0.05, 120);
+      else if (name === "coin") { tone(d, "sine", 880, t, 0.004, 0.09, 0.12); tone(d, "sine", 1320, t + 0.08, 0.004, 0.25, 0.11); }
+      else if (name === "undo") tone(d, "sine", 520, t, 0.005, 0.14, 0.1, 330);
+    } catch (e) { /* ljud är inte kritiskt */ }
+  }
+  // Lugn musik som skapas efter hand: ackord och enstaka toner
+  const CHORDS = [[130.81, 196.0, 261.63, 329.63, 493.88], [110.0, 164.81, 261.63, 329.63, 392.0], [87.31, 174.61, 220.0, 261.63, 329.63], [98.0, 196.0, 246.94, 293.66, 440.0]];
+  const PENTA = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99];
+  let beat = 0;
+  function musicLoop() {
+    setTimeout(musicLoop, 2200);
+    if (!AC || !settings.music || AC.state !== "running" || document.hidden) return;
+    try {
+      const t = AC.currentTime + 0.05;
+      if (beat % 4 === 0) {
+        const ch = CHORDS[(beat / 4) % CHORDS.length | 0];
+        ch.forEach((f, k) => tone(musicGain, k < 2 ? "sine" : "triangle", f, t + k * 0.12, 2.6, 9.5, k < 2 ? 0.05 : 0.026));
+      }
+      for (const off of [0, 1.1]) {
+        if (Math.random() < 0.5) {
+          const f = PENTA[(Math.random() * PENTA.length) | 0] * (nightAmt > 0.5 ? 0.5 : 1);
+          tone(musicGain, "triangle", f, t + off + Math.random() * 0.4, 0.02, 2.2, 0.04);
+        }
+      }
+      beat++;
+    } catch (e) { /* hoppa över takten */ }
+  }
+  function birdLoop() {
+    setTimeout(birdLoop, 5000 + Math.random() * 8000);
+    if (!AC || !settings.sfx || AC.state !== "running" || document.hidden || !speed) return;
+    if (nightAmt > 0.3 || weather !== "klart" || WORLDS[world].desert) return;
+    try {
+      const t = AC.currentTime + 0.05, base = 2600 + Math.random() * 1200, n = 2 + ((Math.random() * 3) | 0);
+      for (let k = 0; k < n; k++) tone(sfxGain, "sine", base, t + k * 0.11, 0.01, 0.08, 0.022, base * (1.15 + Math.random() * 0.3));
+    } catch (e) { /* ok */ }
+  }
 
   // ---------- Info om ruta ----------
   const info = document.getElementById("info");
