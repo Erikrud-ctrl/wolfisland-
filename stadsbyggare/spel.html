@@ -101,6 +101,21 @@ button { font: inherit; color: inherit; }
 .pick .lane::after { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 0; border-top: 1.5px dashed rgba(240, 238, 228, 0.8); }
 .pick .lane.gravel::after { border: 0; }
 .pick span { font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
+.pick .dot { width: 30px; height: 14px; border-radius: 3px; border: 1.5px solid rgba(255, 255, 255, 0.55); }
+.pick .dot.none { background: repeating-linear-gradient(45deg, transparent 0 4px, rgba(226, 112, 90, 0.8) 4px 6px); }
+
+.demand {
+  position: absolute;
+  top: 12px;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  display: flex; gap: 9px; padding: 8px 12px 6px;
+  pointer-events: none;
+}
+.demand div { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.demand .bar { width: 9px; height: 34px; border-radius: 3px; background: rgba(255, 255, 255, 0.1); position: relative; overflow: hidden; }
+.demand .bar::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid rgba(255, 255, 255, 0.35); }
+.demand .bar i { position: absolute; left: 0; right: 0; height: 0; transition: height 0.5s ease; }
+.demand span { font-size: 0.68rem; font-weight: 600; color: var(--ink-dim); }
 
 .info {
   position: absolute;
@@ -148,7 +163,13 @@ button { font: inherit; color: inherit; }
 
   <div class="title panel">
     <h1>Nystad</h1>
-    <span>Steg 2 · Vägar</span>
+    <span id="popLine">0 invånare</span>
+  </div>
+
+  <div class="demand panel" role="img" id="demand" aria-label="Efterfrågan på bostäder, handel och industri">
+    <div><div class="bar"><i id="dem1" style="background:#58b368"></i></div><span>B</span></div>
+    <div><div class="bar"><i id="dem2" style="background:#4f9fe0"></i></div><span>H</span></div>
+    <div><div class="bar"><i id="dem3" style="background:#e3b341"></i></div><span>I</span></div>
   </div>
 
   <div class="status panel" id="status" role="status">Dra för att flytta · Nyp för att zooma · Tryck på en ruta</div>
@@ -158,6 +179,13 @@ button { font: inherit; color: inherit; }
     <button type="button" data-road="2"><i class="lane" style="background:#4a4e51;box-shadow:0 0 0 2px #aaa69c"></i><span>Stadsgata</span></button>
     <button type="button" data-road="3"><i class="lane" style="background:#43474a;box-shadow:0 0 0 2px #b1ada3;height:14px"></i><span>Huvudled</span></button>
     <button type="button" data-road="4"><i class="lane" style="background:#3b3f42;box-shadow:0 0 0 2px #7b7d7a;height:16px"></i><span>Motorväg</span></button>
+  </div>
+
+  <div class="pick panel" id="zonepick" role="group" aria-label="Zontyp" hidden>
+    <button type="button" data-zone="1"><i class="dot" style="background:#58b368"></i><span>Bostäder</span></button>
+    <button type="button" data-zone="2"><i class="dot" style="background:#4f9fe0"></i><span>Handel</span></button>
+    <button type="button" data-zone="3"><i class="dot" style="background:#e3b341"></i><span>Industri</span></button>
+    <button type="button" data-zone="0"><i class="dot none"></i><span>Ta bort</span></button>
   </div>
 
   <section class="info panel" id="info" hidden aria-live="polite">
@@ -182,7 +210,10 @@ button { font: inherit; color: inherit; }
     <button class="iconbtn" type="button" data-tool="road" aria-pressed="false" aria-label="Bygg väg">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 21L10.5 3M17 21L13.5 3"/><path d="M12 6v2M12 11.5v2.5M12 17.5v3"/></svg>
     </button>
-    <button class="iconbtn" type="button" data-tool="bulldoze" aria-pressed="false" aria-label="Riv väg">
+    <button class="iconbtn" type="button" data-tool="zone" aria-pressed="false" aria-label="Zoner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>
+    </button>
+    <button class="iconbtn" type="button" data-tool="bulldoze" aria-pressed="false" aria-label="Riv">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 15V8h5l2 4h3v3"/><path d="M11 8V5h2"/><path d="M3 9v8h3"/><path d="M6 13h3"/><rect x="8" y="15" width="12" height="5" rx="2.5"/></svg>
     </button>
     <div class="sep"></div>
@@ -345,15 +376,31 @@ button { font: inherit; color: inherit; }
   const cleared = new Uint8Array(N * N);   // röjd skog
   const undoStack = [];
 
+  // ---------- Zoner och byggnader ----------
+  const ZONE = {
+    1: { name: "Bostäder", color: "#58b368", unit: "invånare", empty: "Bostadszon" },
+    2: { name: "Handel", color: "#4f9fe0", unit: "jobb", empty: "Handelszon" },
+    3: { name: "Industri", color: "#e3b341", unit: "jobb", empty: "Industrizon" },
+  };
+  const BNAME = { 1: ["", "Villa", "Flerfamiljshus", "Höghus"], 2: ["", "Närbutik", "Affärshus", "Kontorshus"], 3: ["", "Verkstad", "Fabrik", "Industrianläggning"] };
+  const CAP = { 1: [0, 4, 14, 40], 2: [0, 3, 10, 30], 3: [0, 6, 14, 32] };
+  const zone = new Uint8Array(N * N);   // 0 ingen, 1 bostäder, 2 handel, 3 industri
+  const bld = new Uint8Array(N * N);    // byggnadens nivå 0-3
+  const bvar = new Uint8Array(N * N);   // utseendevariant
+  const age = new Uint16Array(N * N);
+
   // Sparat läge
   const SAVE_KEY = "nystad-v1";
+  let saveTimer = 0;
   function save() {
     try {
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ r: Array.from(road).join(""), a: Array.from(axis).join(""), c }));
+      const s = a => Array.from(a).join("");
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar) }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
+  function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
   function load() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
@@ -362,6 +409,14 @@ button { font: inherit; color: inherit; }
       if (!d || typeof d.r !== "string" || d.r.length !== N * N || d.a.length !== N * N) return;
       for (let i = 0; i < N * N; i++) { road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
       for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
+      const ok = k => typeof d[k] === "string" && d[k].length === N * N;
+      if (ok("z") && ok("b") && ok("v")) {
+        for (let i = 0; i < N * N; i++) {
+          zone[i] = clamp(+d.z[i] || 0, 0, 3);
+          bld[i] = zone[i] ? clamp(+d.b[i] || 0, 0, 3) : 0;
+          bvar[i] = clamp(+d.v[i] || 0, 0, 3);
+        }
+      }
     } catch (e) { /* ignorera trasig sparning */ }
   }
   load();
@@ -531,6 +586,195 @@ button { font: inherit; color: inherit; }
   const conifers = [22, 27, 32, 37].map((h, k) => makeConifer(h, 900 + k));
   const decids = [7, 9, 11].map((rad, k) => makeDecid(rad, 950 + k));
   for (const t of [...conifers, ...decids]) t.dim = dimCopy(t.cv);
+
+  // Zonmarkeringar
+  function zoneSprite(col, alpha) {
+    const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P), c = cv.getContext("2d");
+    const [r, g, b] = hexToRgb(col);
+    diamond(c, 1.2); c.fillStyle = `rgba(${r},${g},${b},${alpha})`; c.fill();
+    diamond(c, -4); c.strokeStyle = `rgba(${r},${g},${b},0.85)`; c.lineWidth = 2; c.setLineDash([5, 4]); c.stroke();
+    return cv;
+  }
+  const zoneSprites = [null, zoneSprite(ZONE[1].color, 0.3), zoneSprite(ZONE[2].color, 0.3), zoneSprite(ZONE[3].color, 0.3)];
+  const TINT = {
+    ok: okSprite, bad: badSprite, del: delSprite,
+    z1: zoneSprite(ZONE[1].color, 0.6), z2: zoneSprite(ZONE[2].color, 0.6), z3: zoneSprite(ZONE[3].color, 0.6),
+  };
+
+  // ---------- Byggnader (ritas i kod till sprites) ----------
+  const BH = 112; // högsta byggnadshöjd i världspixlar
+  const bp = (u, v, h) => [HW + (u - v) * HW, BH + (u + v) * HH - h];
+  function poly(c, pts, fill) {
+    c.beginPath();
+    for (let k = 0; k < pts.length; k++) k ? c.lineTo(pts[k][0], pts[k][1]) : c.moveTo(pts[k][0], pts[k][1]);
+    c.closePath(); c.fillStyle = fill; c.fill();
+  }
+  // B = [u0, v0, u1, v1, h0, h1]
+  function box(c, B, wall, roof) {
+    const [u0, v0, u1, v1, h0, h1] = B;
+    poly(c, [bp(u0, v1, h0), bp(u1, v1, h0), bp(u1, v1, h1), bp(u0, v1, h1)], shade(wall, -0.06));
+    poly(c, [bp(u1, v0, h0), bp(u1, v1, h0), bp(u1, v1, h1), bp(u1, v0, h1)], shade(wall, -0.3));
+    poly(c, [bp(u0, v0, h1), bp(u1, v0, h1), bp(u1, v1, h1), bp(u0, v1, h1)], roof);
+  }
+  function facePt(face, B, s, t) {
+    const [u0, v0, u1, v1, h0, h1] = B;
+    return face === "L" ? bp(u0 + s * (u1 - u0), v1, h0 + t * (h1 - h0)) : bp(u1, v1 - s * (v1 - v0), h0 + t * (h1 - h0));
+  }
+  function faceRect(c, face, B, s0, s1, t0, t1, fill) {
+    poly(c, [facePt(face, B, s0, t0), facePt(face, B, s1, t0), facePt(face, B, s1, t1), facePt(face, B, s0, t1)], fill);
+  }
+  function windows(c, B, cols, rows, r, gL, gR, lit) {
+    for (const face of ["L", "R"]) {
+      for (let col = 0; col < cols; col++) for (let row = 0; row < rows; row++) {
+        const fill = r() < lit ? "#f0d892" : face === "L" ? gL : gR;
+        faceRect(c, face, B, (col + 0.2) / cols, (col + 0.8) / cols, (row + 0.22) / rows, (row + 0.78) / rows, fill);
+      }
+    }
+  }
+  function gable(c, B, rise, roof, wall, alongU) {
+    const [u0, v0, u1, v1, , h1] = B;
+    if (alongU) {
+      const vm = (v0 + v1) / 2;
+      poly(c, [bp(u0, v0, h1), bp(u1, v0, h1), bp(u1, vm, h1 + rise), bp(u0, vm, h1 + rise)], shade(roof, 0.12));
+      poly(c, [bp(u1, v0, h1), bp(u1, v1, h1), bp(u1, vm, h1 + rise)], shade(wall, -0.3));
+      poly(c, [bp(u0, v1, h1), bp(u1, v1, h1), bp(u1, vm, h1 + rise), bp(u0, vm, h1 + rise)], shade(roof, -0.04));
+    } else {
+      const um = (u0 + u1) / 2;
+      poly(c, [bp(u0, v0, h1), bp(u0, v1, h1), bp(um, v1, h1 + rise), bp(um, v0, h1 + rise)], shade(roof, 0.12));
+      poly(c, [bp(u0, v1, h1), bp(u1, v1, h1), bp(um, v1, h1 + rise)], shade(wall, -0.06));
+      poly(c, [bp(u1, v0, h1), bp(u1, v1, h1), bp(um, v1, h1 + rise), bp(um, v0, h1 + rise)], shade(roof, -0.24));
+    }
+  }
+  function lot(c, col, r) {
+    poly(c, [bp(0, 0, 0), bp(1, 0, 0), bp(1, 1, 0), bp(0, 1, 0)], col);
+    for (let k = 0; k < 46; k++) {
+      const p = bp(r(), r(), 0);
+      c.fillStyle = shade(col, (r() - 0.5) * 0.2);
+      c.fillRect(p[0], p[1], 1, 1);
+    }
+  }
+  function bush(c, u, v, rad, col) {
+    const p = bp(u, v, rad * 0.7);
+    c.fillStyle = "rgba(20,30,12,0.22)";
+    c.beginPath(); c.ellipse(p[0] + rad * 0.5, p[1] + rad * 0.75, rad, rad * 0.45, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = shade(col, -0.2); c.beginPath(); c.arc(p[0], p[1], rad, 0, Math.PI * 2); c.fill();
+    c.fillStyle = shade(col, 0.12); c.beginPath(); c.arc(p[0] - rad * 0.25, p[1] - rad * 0.3, rad * 0.6, 0, Math.PI * 2); c.fill();
+  }
+  const GL = "#3d5568", GR = "#2a3c4c";
+
+  function makeBuilding(z, lvl, seed) {
+    const cv = newCanvas(TW * SPR, (TH + BH) * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const r = mulberry32(seed);
+    const pk = a => a[(r() * a.length) | 0];
+    if (z === 1 && lvl === 1) {
+      lot(c, pk(["#6c9f4b", "#74a551", "#659646"]), r);
+      const wall = pk(["#9b3528", "#d7b45a", "#e4e0d4", "#a9b7be", "#8e2f25", "#c9cfc4"]);
+      const roof = pk(["#3b3b3f", "#8c4532", "#4a4744"]);
+      const alongU = r() < 0.5;
+      const h = 9.5 + r() * 3;
+      const F = alongU ? [0.2, 0.3, 0.8, 0.7] : [0.3, 0.2, 0.7, 0.8];
+      bush(c, 0.14, 0.14, 2.6, "#4f8a3a");
+      box(c, [...F, 0, h], wall, roof);
+      windows(c, [...F, 3, h - 1.5], alongU ? 3 : 2, 1, r, GL, GR, 0.2);
+      faceRect(c, alongU ? "L" : "R", [...F, 0, h], 0.44, 0.58, 0, 0.62, "#4a3526");
+      gable(c, [...F, 0, h], 5.5 + r() * 2.5, roof, wall, alongU);
+      bush(c, 0.88, 0.5 + r() * 0.3, 2.2, "#4f8a3a");
+      bush(c, 0.3 + r() * 0.4, 0.9, 2.4, "#5d9440");
+    } else if (z === 1 && lvl === 2) {
+      lot(c, "#7d9a5e", r);
+      const wall = pk(["#d8c7a0", "#c9a27a", "#cfd3cf", "#b56f52", "#e0d2b4"]);
+      const h = 22 + ((r() * 3) | 0) * 4;
+      const F = [0.12, 0.2, 0.88, 0.8];
+      box(c, [...F, 0, h], wall, "#77746f");
+      windows(c, [...F, 1.5, h - 1], 4, Math.round(h / 7), r, GL, GR, 0.14);
+      faceRect(c, "L", [...F, 0, h], 0.45, 0.55, 0, 5 / h, "#3c3229");
+      box(c, [0.4, 0.4, 0.56, 0.56, h, h + 3.5], "#9a968f", "#6a6763");
+      bush(c, 0.94, 0.9, 2.2, "#4f8a3a");
+    } else if (z === 1) {
+      lot(c, "#9aa093", r);
+      const wall = pk(["#d5d2c8", "#b8c4c9", "#c7b299", "#e2ddd0"]);
+      const h = 58 + r() * 26;
+      box(c, [0.14, 0.14, 0.86, 0.86, 0, 5], shade(wall, -0.25), "#8a8781");
+      const F = [0.2, 0.2, 0.8, 0.8];
+      box(c, [...F, 5, h], wall, "#6f6c68");
+      windows(c, [...F, 6.5, h - 1.5], 4, Math.round(h / 7), r, GL, GR, 0.16);
+      box(c, [0.42, 0.42, 0.6, 0.6, h, h + 5], "#9a968f", "#5f5c58");
+    } else if (z === 2 && lvl === 1) {
+      lot(c, "#b5b0a4", r);
+      const wall = pk(["#e3dccb", "#c9b79a", "#d9d4c7"]);
+      const F = [0.14, 0.2, 0.86, 0.8];
+      box(c, [...F, 0, 12], wall, "#6f6d6a");
+      windows(c, [...F, 1.2, 7.6], 3, 1, r, "#7fb4cc", "#5f93ab", 0.1);
+      const aw = pk(["#b3392f", "#2f7d5b", "#2f5fa3", "#d08a2a"]);
+      faceRect(c, "L", [...F, 0, 12], 0, 1, 8.2 / 12, 10.4 / 12, aw);
+      faceRect(c, "R", [...F, 0, 12], 0, 1, 8.2 / 12, 10.4 / 12, shade(aw, -0.25));
+      box(c, [0.3, 0.3, 0.44, 0.42, 12, 14.5], "#a9aaa8", "#8b8c8a");
+    } else if (z === 2 && lvl === 2) {
+      lot(c, "#b5b0a4", r);
+      const wall = pk(["#c9c2b2", "#93705a", "#a8b5bd", "#d6cdbb"]);
+      const h = 30 + r() * 8;
+      const F = [0.12, 0.16, 0.88, 0.84];
+      box(c, [...F, 0, h], wall, "#65635f");
+      windows(c, [...F, 1.2, 8.4], 4, 1, r, "#7fb4cc", "#5f93ab", 0.1);
+      const sg = pk(["#b3392f", "#2f5fa3", "#1f6f6a", "#3a3a3e"]);
+      faceRect(c, "L", [...F, 0, h], 0, 1, 9 / h, 11.6 / h, sg);
+      faceRect(c, "R", [...F, 0, h], 0, 1, 9 / h, 11.6 / h, shade(sg, -0.25));
+      windows(c, [...F, 12.5, h - 1.5], 5, Math.max(2, Math.round((h - 14) / 6.5)), r, GL, GR, 0.18);
+      box(c, [0.36, 0.36, 0.56, 0.5, h, h + 3], "#a9aaa8", "#8b8c8a");
+    } else if (z === 2) {
+      lot(c, "#aeb2b0", r);
+      const glass = pk(["#5f8fb0", "#4f7f8f", "#6b8fae", "#3f6f8f"]);
+      box(c, [0.1, 0.12, 0.9, 0.88, 0, 8], "#bdb9b0", "#8d8a84");
+      windows(c, [0.1, 0.12, 0.9, 0.88, 1.2, 6.8], 5, 1, r, "#7fb4cc", "#5f93ab", 0.1);
+      const h = 72 + r() * 26;
+      const F = [0.2, 0.22, 0.8, 0.78];
+      box(c, [...F, 8, h], glass, "#5a5d60");
+      windows(c, [...F, 9, h - 1], 5, Math.round((h - 9) / 5), r, shade(glass, 0.28), shade(glass, -0.1), 0.07);
+      box(c, [0.44, 0.44, 0.58, 0.58, h, h + 5], "#8d9094", "#6d7074");
+    } else if (lvl === 1) {
+      lot(c, "#9c968a", r);
+      const wall = pk(["#b7b2a6", "#7f95a3", "#6f8f72", "#a88c6a"]);
+      const F = [0.12, 0.24, 0.88, 0.76];
+      box(c, [...F, 0, 11], wall, "#8a9199");
+      windows(c, [...F, 5, 9.5], 4, 1, r, GL, GR, 0.1);
+      faceRect(c, "R", [...F, 0, 11], 0.3, 0.7, 0, 0.75, "#3b3f44");
+      gable(c, [...F, 0, 11], 5, "#8a9199", wall, true);
+    } else if (lvl === 2) {
+      lot(c, "#9c968a", r);
+      const wall = pk(["#c2bdb1", "#9fa9ae", "#b59a7c"]);
+      box(c, [0.5, 0.08, 0.9, 0.28, 0, 11], shade(wall, -0.1), "#70757b");
+      const F = [0.1, 0.3, 0.7, 0.9];
+      box(c, [...F, 0, 17], wall, "#7c8187");
+      windows(c, [...F, 9, 15], 5, 1, r, GL, GR, 0.15);
+      faceRect(c, "R", [...F, 0, 17], 0.35, 0.65, 0, 0.6, "#3b3f44");
+      box(c, [0.76, 0.34, 0.86, 0.44, 0, 44], "#8d5a45", "#5d3a2c");
+    } else {
+      lot(c, "#8f8b82", r);
+      const wall = pk(["#b9bcc0", "#a7a195", "#9fa9ae"]);
+      box(c, [0.3, 0.06, 0.94, 0.3, 0, 14], shade(wall, -0.12), "#676c72");
+      const F = [0.06, 0.34, 0.72, 0.94];
+      box(c, [...F, 0, 22], wall, "#70757b");
+      windows(c, [...F, 12, 20], 6, 1, r, GL, GR, 0.15);
+      faceRect(c, "R", [...F, 0, 22], 0.2, 0.5, 0, 0.55, "#3b3f44");
+      for (const [v0, hh] of [[0.36, 58], [0.54, 50]]) {
+        const C = [0.78, v0, 0.87, v0 + 0.09, 0, hh];
+        box(c, C, "#b3b0aa", "#55524e");
+        faceRect(c, "L", C, 0, 1, 0.86, 0.94, "#b3392f");
+        faceRect(c, "R", C, 0, 1, 0.86, 0.94, "#8a2c24");
+      }
+      const t = bp(0.86, 0.82, 0);
+      c.fillStyle = "#9da2a8"; c.fillRect(t[0] - 5, t[1] - 12, 10, 12);
+      c.beginPath(); c.ellipse(t[0], t[1], 5, 2.5, 0, 0, Math.PI * 2); c.fill();
+      c.fillStyle = "#d0d4d8"; c.beginPath(); c.ellipse(t[0], t[1] - 12, 5, 2.5, 0, 0, Math.PI * 2); c.fill();
+    }
+    return cv;
+  }
+  const bsprites = [null];
+  for (let z = 1; z <= 3; z++) {
+    bsprites[z] = [null];
+    for (let l = 1; l <= 3; l++) bsprites[z][l] = [0, 1, 2, 3].map(v => makeBuilding(z, l, z * 100 + l * 10 + v + 7));
+  }
 
   // ---------- Canvas och kamera ----------
   const app = document.getElementById("app");
@@ -758,8 +1002,9 @@ button { font: inherit; color: inherit; }
           }
         }
         if (rt) drawRoad(x, y, i, rt, sx, sy, z);
+        else if (zone[i] && !bld[i]) drawTileSprite(zoneSprites[zone[i]], sx, sy, z);
         const tint = previewTint && previewTint.get(i);
-        if (tint) drawTileSprite(tint === "ok" ? okSprite : tint === "bad" ? badSprite : delSprite, sx, sy, z);
+        if (tint) drawTileSprite(TINT[tint], sx, sy, z);
         if (!inU(x, y)) drawTileSprite(lockSprite, sx, sy, z);
         else if (showGrid) drawTileSprite(gridSprite, sx, sy, z);
       }
@@ -790,10 +1035,16 @@ button { font: inherit; color: inherit; }
         const y = s - x;
         const i = idx(x, y);
         const list = trees[i];
-        if (!list || roadAt(i)) continue;
+        const b = zone[i] ? bld[i] : 0;
+        if ((!list && !b) || roadAt(i)) continue;
         const sx = ((x - y) * HW - cam.x) * z + cx;
         const sy = ((x + y) * HH - cam.y) * z + cy;
-        if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - 60 * z > vh || sy + TH * z < 0) continue;
+        if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - BH * z > vh || sy + TH * z < 0) continue;
+        if (b) {
+          ctx.drawImage(bsprites[zone[i]][b][bvar[i]], sx - HW * z, sy - BH * z, TW * z, (TH + BH) * z);
+          if (previewTint && previewTint.get(i) === "del") drawTileSprite(delSprite, sx, sy, z);
+          continue;
+        }
         const locked = !inU(x, y);
         const n = lod ? 1 : list.length;
         for (let k = 0; k < n; k++) {
@@ -836,11 +1087,87 @@ button { font: inherit; color: inherit; }
       if (Math.abs(target.z - cam.z) < 0.002 && Math.hypot(target.x - cam.x, target.y - cam.y) < 0.5) { cam.x = target.x; cam.y = target.y; cam.z = target.z; target = null; }
       clampCam(); dirty = true;
     }
+    simAcc += dt;
+    if (simAcc >= 700) { simAcc = 0; if (!plan) tick(); }
     const animate = cam.z > 0.7 && waterVisible > 0 && !reduceMotion;
     if (dirty || (animate && t - lastDraw > 60)) { render(t); lastDraw = t; dirty = false; }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
+
+  // ---------- Simulering ----------
+  let simAcc = 0;
+  const demand = { 1: 0, 2: 0, 3: 0 };
+  let population = 0;
+  function hasAccess(x, y) {
+    for (const [dx, dy] of DIRS) {
+      for (let k = 1; k <= 2; k++) {
+        const nx = x + dx * k, ny = y + dy * k;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) break;
+        const j = idx(nx, ny);
+        if (road[j] && road[j] !== HIGHWAY && type[j] !== WATER) return true;
+      }
+    }
+    return false;
+  }
+  function neighbours(x, y) {
+    let n = 0;
+    for (const [dx, dy] of DIRS) { const j = idx(x + dx, y + dy); if (bld[j] || road[j]) n++; }
+    return n;
+  }
+  const popLine = document.getElementById("popLine");
+  const demEls = [null, document.getElementById("dem1"), document.getElementById("dem2"), document.getElementById("dem3")];
+  function updateHud() {
+    popLine.textContent = `${population.toLocaleString("sv-SE")} invånare`;
+    for (let z = 1; z <= 3; z++) {
+      const d = demand[z], el = demEls[z];
+      el.style.height = `${Math.abs(d) * 50}%`;
+      if (d >= 0) { el.style.bottom = "50%"; el.style.top = "auto"; el.style.opacity = "1"; }
+      else { el.style.top = "50%"; el.style.bottom = "auto"; el.style.opacity = "0.45"; }
+    }
+  }
+  function tick() {
+    let pop = 0, cj = 0, ij = 0, changed = false;
+    const empty = { 1: [], 2: [], 3: [] }, built = [];
+    for (let y = U.y0; y < U.y1; y++) {
+      for (let x = U.x0; x < U.x1; x++) {
+        const i = idx(x, y), z = zone[i];
+        if (!z) continue;
+        if (bld[i]) {
+          built.push(i);
+          if (age[i] < 65000) age[i]++;
+          const cap = CAP[z][bld[i]];
+          if (z === 1) pop += cap; else if (z === 2) cj += cap; else ij += cap;
+        } else if (!road[i] && hasAccess(x, y)) empty[z].push(i);
+      }
+    }
+    demand[1] = clamp(((cj + ij) * 1.1 + 24 - pop) / 40, -1, 1);
+    demand[2] = clamp((pop * 0.3 - cj + 2) / 20, -1, 1);
+    demand[3] = clamp((pop * 0.45 - ij + 4) / 25, -1, 1);
+    for (let z = 1; z <= 3; z++) {
+      const d = demand[z], list = empty[z];
+      if (d <= 0.05 || !list.length) continue;
+      const n = Math.min(list.length, 1 + Math.floor(d * 2));
+      for (let k = 0; k < n; k++) {
+        const i = list.splice((Math.random() * list.length) | 0, 1)[0];
+        bld[i] = 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0;
+        if (trees[i]) { trees[i] = null; cleared[i] = 1; }
+        changed = true;
+      }
+    }
+    for (let k = 0; k < Math.min(built.length, 5); k++) {
+      const i = built[(Math.random() * built.length) | 0];
+      const x = i % N, y = (i / N) | 0, z = zone[i], lvl = bld[i];
+      if (!lvl) continue;
+      if (!hasAccess(x, y)) { bld[i] = 0; age[i] = 0; changed = true; continue; }
+      if (lvl < 3 && demand[z] > 0.25 && age[i] >= 10 && pop >= (lvl === 1 ? 80 : 400) && neighbours(x, y) >= 2) {
+        bld[i] = lvl + 1; bvar[i] = (Math.random() * 4) | 0; age[i] = 0; changed = true;
+      }
+    }
+    population = pop;
+    updateHud();
+    if (changed) { dirty = true; saveSoon(); }
+  }
 
   // ---------- Statusrad ----------
   const statusEl = document.getElementById("status");
@@ -872,13 +1199,27 @@ button { font: inherit; color: inherit; }
     tool = t;
     for (const b of toolBtns) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
     pick.hidden = t !== "road";
+    zonePick.hidden = t !== "zone";
     canvas.style.cursor = t === "hand" ? "grab" : "crosshair";
     if (t !== "hand") closeInfo();
     introDone = true;
     if (t === "road") showStatus(`${ROAD[roadType].name} · Dra för att bygga · Två fingrar flyttar kartan`, 3500);
-    else if (t === "bulldoze") showStatus("Dra över vägar för att riva · Två fingrar flyttar kartan", 3500);
+    else if (t === "zone") showStatus("Dra en ruta för att zona · Zoner behöver väg inom två rutor", 4000);
+    else if (t === "bulldoze") showStatus("Dra över vägar och zoner för att riva · Två fingrar flyttar kartan", 3500);
     else hideStatus();
   }
+  const zonePick = document.getElementById("zonepick");
+  const zoneBtns = [...zonePick.querySelectorAll("[data-zone]")];
+  let zoneType = 1;
+  function setZoneType(z) {
+    zoneType = z;
+    for (const b of zoneBtns) b.setAttribute("aria-pressed", String(+b.dataset.zone === z));
+  }
+  for (const b of zoneBtns) b.addEventListener("click", () => {
+    setZoneType(+b.dataset.zone);
+    showStatus(zoneType ? `${ZONE[zoneType].name} · Dra en ruta för att zona` : "Dra en ruta för att ta bort zoner", 2000);
+  });
+  setZoneType(1);
   for (const b of toolBtns) b.addEventListener("click", () => setTool(b.dataset.tool));
   function setRoadType(rt) {
     roadType = rt;
@@ -914,10 +1255,26 @@ button { font: inherit; color: inherit; }
   }
 
   let drag = null, plan = null;
+  const snap = i => ({ i, road: road[i], axis: axis[i], trees: trees[i], cleared: cleared[i], zone: zone[i], bld: bld[i], bvar: bvar[i] });
+  const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
   function computePlan() {
-    const path = lPath(drag.a, drag.b);
     preview = new Map(); previewAxis = new Map(); previewTint = new Map();
     const p = { tiles: [], error: null, bridges: 0, count: 0 };
+    if (tool === "zone") {
+      const x0 = Math.min(drag.a.x, drag.b.x), x1 = Math.max(drag.a.x, drag.b.x);
+      const y0 = Math.min(drag.a.y, drag.b.y), y1 = Math.max(drag.a.y, drag.b.y);
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const i = idx(x, y);
+        if (!inU(x, y) || type[i] === WATER || road[i]) continue;
+        if (zoneType ? zone[i] !== zoneType : zone[i] > 0) { p.tiles.push({ i }); previewTint.set(i, zoneType ? "z" + zoneType : "del"); }
+      }
+      p.count = p.tiles.length;
+      if (p.count) showStatus(`${zoneType ? ZONE[zoneType].name : "Ta bort zon"} · ${plural(p.count, "ruta", "rutor")}`, 0, !zoneType);
+      else showStatus(zoneType ? "Här går det inte att zona" : "Ingen zon här");
+      plan = p; dirty = true;
+      return;
+    }
+    const path = lPath(drag.a, drag.b);
     if (tool === "road") {
       for (const s of path) {
         const i = idx(s.x, s.y);
@@ -943,11 +1300,14 @@ button { font: inherit; color: inherit; }
     } else {
       for (const s of path) {
         const i = idx(s.x, s.y);
-        if (road[i] && inU(s.x, s.y)) { p.tiles.push({ i }); preview.set(i, 0); previewTint.set(i, "del"); }
+        if (!inU(s.x, s.y) || !(road[i] || zone[i])) continue;
+        p.tiles.push({ i });
+        if (road[i]) preview.set(i, 0);
+        previewTint.set(i, "del");
       }
       p.count = p.tiles.length;
-      if (p.count) showStatus(`Riv · ${p.count} ${p.count === 1 ? "vägruta" : "vägrutor"}`, 0, true);
-      else showStatus("Ingen väg att riva här");
+      if (p.count) showStatus(`Riv · ${plural(p.count, "ruta", "rutor")}`, 0, true);
+      else showStatus("Inget att riva här");
     }
     plan = p;
     dirty = true;
@@ -963,18 +1323,26 @@ button { font: inherit; color: inherit; }
     const changes = [];
     for (const t of p.tiles) {
       const i = t.i;
-      changes.push({ i, road: road[i], axis: axis[i], trees: trees[i], cleared: cleared[i] });
+      changes.push(snap(i));
       if (kind === "road") {
         road[i] = roadType;
         axis[i] = t.ax || 0;
+        zone[i] = 0; bld[i] = 0;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
-      } else { road[i] = 0; axis[i] = 0; }
+      } else if (kind === "zone") {
+        if (zone[i] !== zoneType) bld[i] = 0;
+        zone[i] = zoneType;
+      } else if (road[i]) { road[i] = 0; axis[i] = 0; }
+      else { zone[i] = 0; bld[i] = 0; }
     }
     undoStack.push(changes);
     if (undoStack.length > 30) undoStack.shift();
     undoBtn.disabled = false;
     save();
-    showStatus(kind === "road" ? `Byggt: ${p.count} ${p.count === 1 ? "ruta" : "rutor"} ${ROAD[roadType].name.toLowerCase()}` : `Rivet: ${p.count} ${p.count === 1 ? "vägruta" : "vägrutor"}`, 1600);
+    const n = plural(p.count, "ruta", "rutor");
+    showStatus(kind === "road" ? `Byggt: ${n} ${ROAD[roadType].name.toLowerCase()}`
+      : kind === "zone" ? (zoneType ? `Zonat: ${n} ${ZONE[zoneType].name.toLowerCase()}` : `Zon borttagen: ${n}`)
+      : `Rivet: ${n}`, 1600);
     dirty = true;
   }
   undoBtn.addEventListener("click", () => {
@@ -983,6 +1351,7 @@ button { font: inherit; color: inherit; }
     for (let k = changes.length - 1; k >= 0; k--) {
       const c = changes[k];
       road[c.i] = c.road; axis[c.i] = c.axis; trees[c.i] = c.trees; cleared[c.i] = c.cleared;
+      zone[c.i] = c.zone; bld[c.i] = c.bld; bvar[c.i] = c.bvar;
     }
     undoBtn.disabled = undoStack.length === 0;
     save();
@@ -1115,6 +1484,16 @@ button { font: inherit; color: inherit; }
       title = ty === WATER ? `${R.name}, bro` : R.name;
       text = R.text;
       col = R.surf;
+    } else if (zone[i]) {
+      const Z = ZONE[zone[i]];
+      col = Z.color;
+      if (bld[i]) {
+        title = BNAME[zone[i]][bld[i]];
+        text = `${Z.name}, nivå ${bld[i]} av 3. ${CAP[zone[i]][bld[i]]} ${Z.unit}.`;
+      } else {
+        title = Z.empty;
+        text = hasAccess(t.x, t.y) ? "Väntar på byggnad. Det byggs när efterfrågan finns." : "Saknar väg inom två rutor. Motorväg och broar räknas inte.";
+      }
     } else if (ty === WATER) {
       const shallow = depth[i] <= 2;
       title = shallow ? "Grunt vatten" : "Djupt vatten";
