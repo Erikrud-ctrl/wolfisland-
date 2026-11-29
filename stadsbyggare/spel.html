@@ -1,0 +1,775 @@
+<title>Nystad</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* Layout: helskärmskarta i canvas, flytande paneler i hörnen (ett mörkt spelutseende i båda teman) */
+:root {
+  --ground: #16211b;
+  --ground-2: #233328;
+  --panel: rgba(17, 25, 21, 0.82);
+  --panel-line: rgba(232, 240, 226, 0.12);
+  --ink: #eef3ea;
+  --ink-dim: #a7b6a3;
+  --accent: #e8b84a;
+  --ok: #8cc56a;
+  --lock: #c9a06a;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--body);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+#map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#map:active { cursor: grabbing; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-line);
+  border-radius: 14px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+}
+
+.title {
+  position: absolute;
+  top: 12px;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  padding: 8px 14px 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  pointer-events: none;
+}
+.title h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 1.5rem;
+  letter-spacing: 0.02em;
+  line-height: 1.05;
+}
+.title span {
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.tools {
+  position: absolute;
+  right: calc(12px + env(safe-area-inset-right, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+}
+.tools button {
+  width: 46px;
+  height: 46px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.tools button:active { background: rgba(255, 255, 255, 0.1); }
+.tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tools button[aria-pressed="true"] { background: rgba(232, 184, 74, 0.18); color: var(--accent); }
+.tools .sep { height: 1px; background: var(--panel-line); margin: 2px 6px; }
+.tools svg { width: 22px; height: 22px; }
+
+.info {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: min(320px, calc(100% - 100px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  padding: 12px 14px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.info header { display: flex; align-items: center; gap: 10px; }
+.swatch { width: 22px; height: 22px; border-radius: 6px; flex: none; border: 1px solid rgba(255,255,255,0.18); }
+.info h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 1.25rem; line-height: 1.1; flex: 1; min-width: 0; }
+.info .close {
+  border: 0; background: transparent; color: var(--ink-dim);
+  width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; margin: -6px -8px -6px 0;
+}
+.info .close:focus-visible { outline: 2px solid var(--accent); }
+.info p { margin: 0; font-size: 0.9rem; line-height: 1.4; color: var(--ink-dim); }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor;
+}
+.chip.ok { color: var(--ok); }
+.chip.lock { color: var(--lock); }
+.coord { font-size: 0.78rem; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  padding: 8px 14px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  transition: opacity 0.6s ease;
+  pointer-events: none;
+}
+.hint.gone { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .hint { transition: none; } }
+</style>
+
+<div id="app">
+  <canvas id="map" aria-label="Karta över Nystad"></canvas>
+
+  <div class="title panel">
+    <h1>Nystad</h1>
+    <span>Steg 1 · Karta och kamera</span>
+  </div>
+
+  <div class="hint panel" id="hint">Dra för att flytta · Nyp för att zooma · Tryck på en ruta</div>
+
+  <div class="tools panel" role="toolbar" aria-label="Kamera">
+    <button id="zoomIn" type="button" aria-label="Zooma in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button id="zoomOut" type="button" aria-label="Zooma ut">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+    </button>
+    <div class="sep"></div>
+    <button id="center" type="button" aria-label="Centrera på staden">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <button id="grid" type="button" aria-label="Visa rutnät" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M7.5 5.5l9 5M16.5 5.5l-9 5"/><path d="M3 13l9 5 9-5"/></svg>
+    </button>
+  </div>
+
+  <section class="info panel" id="info" hidden aria-live="polite">
+    <header>
+      <div class="swatch" id="infoSwatch"></div>
+      <h2 id="infoTitle">Gräsmark</h2>
+      <button class="close" id="infoClose" type="button" aria-label="Stäng">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </header>
+    <p id="infoText"></p>
+    <div class="meta">
+      <span class="chip" id="infoChip"></span>
+      <span class="coord" id="infoCoord"></span>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  // ---------- Grundmått ----------
+  const N = 96;             // hela kartan, rutor per sida
+  const TW = 64, TH = 32;   // isometrisk ruta i världspixlar
+  const HW = TW / 2, HH = TH / 2;
+  const SPR = 2;            // sprites ritas i dubbel upplösning
+  const P = 2;              // marginal i sprite (px) mot glipor
+  const U = { x0: 32, y0: 32, x1: 64, y1: 64 }; // upplåst startområde
+  const PLOT = 32;          // storlek på köpbara områden
+  const SEED = 1129;
+  const WATER = 0, SAND = 1, GRASS = 2, MEADOW = 3, FOREST = 4;
+
+  // ---------- Brus ----------
+  function hash(x, y, s) {
+    let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    h ^= h >>> 16;
+    return (h >>> 0) / 4294967296;
+  }
+  function vnoise(x, y, s) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+  function fbm(x, y, s, oct) {
+    let t = 0, amp = 1, f = 1, n = 0;
+    for (let i = 0; i < oct; i++) { t += vnoise(x * f, y * f, s + i * 17) * amp; n += amp; amp *= 0.5; f *= 2; }
+    return t / n;
+  }
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- Terräng ----------
+  const idx = (x, y) => y * N + x;
+  const type = new Uint8Array(N * N);
+  const shadeI = new Uint8Array(N * N);
+  const depth = new Uint8Array(N * N);
+  const variant = new Uint8Array(N * N);
+  const trees = new Array(N * N);
+  const inU = (x, y) => x >= U.x0 && x < U.x1 && y >= U.y0 && y < U.y1;
+
+  const isWater = new Uint8Array(N * N);
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      let e = fbm(x / 18, y / 18, SEED, 5);
+      const d = Math.hypot((x - 48) / 48, (y - 48) / 48);
+      e += 0.17 * Math.max(0, 1 - d * 1.5);
+      const ry = 77 + 7 * Math.sin(x / 11 + 1.3) + (fbm(x / 9, 3.7, SEED + 5, 3) - 0.5) * 12;
+      const rw = 1.3 + fbm(x / 7, 9.1, SEED + 9, 2) * 1.6;
+      isWater[idx(x, y)] = (e < 0.37 || Math.abs(y - ry) < rw) ? 1 : 0;
+    }
+  }
+  // Vattendjup = avstånd till land
+  {
+    const dist = new Int16Array(N * N).fill(-1);
+    const q = [];
+    for (let i = 0; i < N * N; i++) if (!isWater[i]) { dist[i] = 0; q.push(i); }
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % N, y = (i / N) | 0;
+      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (const [dx, dy] of nb) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+        const j = idx(nx, ny);
+        if (dist[j] === -1) { dist[j] = dist[i] + 1; q.push(j); }
+      }
+    }
+    for (let i = 0; i < N * N; i++) depth[i] = isWater[i] ? clamp(dist[i] < 0 ? 5 : dist[i], 1, 5) : 0;
+  }
+  const waterAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isWater[idx(x, y)] === 1;
+
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = idx(x, y);
+      variant[i] = (hash(x, y, SEED + 77) * 3) | 0;
+      if (isWater[i]) { type[i] = WATER; continue; }
+      let shore = false;
+      for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) if (waterAt(x + dx, y + dy)) { shore = true; break; }
+      if (shore) { type[i] = SAND; continue; }
+      const m = fbm(x / 13 + 50, y / 13 + 50, SEED + 101, 4);
+      type[i] = m > 0.57 ? FOREST : m < 0.42 ? MEADOW : GRASS;
+      const s = fbm(x / 5 + 7, y / 5 + 3, SEED + 33, 3);
+      shadeI[i] = clamp(Math.floor(((s - 0.3) / 0.4) * 6), 0, 5);
+    }
+  }
+  // Träd
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const i = idx(x, y), t = type[i];
+      const r = mulberry32(i * 7919 + SEED);
+      let count = 0, conProb = 0.4;
+      if (t === FOREST) {
+        const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+          const nx = x + dx, ny = y + dy;
+          return nx >= 0 && ny >= 0 && nx < N && ny < N && type[idx(nx, ny)] !== FOREST;
+        });
+        count = edge ? 1 + (r() < 0.5 ? 1 : 0) : 2 + Math.floor(r() * 3);
+        conProb = 0.7;
+      } else if (t === GRASS) count = r() < 0.035 ? 1 : 0;
+      else if (t === MEADOW) count = r() < 0.02 ? 1 : 0;
+      if (!count) continue;
+      const list = [];
+      for (let k = 0; k < count; k++) {
+        const con = r() < conProb;
+        list.push({ u: 0.18 + r() * 0.64, v: 0.18 + r() * 0.64, con, s: Math.floor(r() * (con ? 4 : 3)) });
+      }
+      list.sort((a, b) => (a.u + a.v) - (b.u + b.v));
+      trees[i] = list;
+    }
+  }
+
+  // ---------- Färger och sprites ----------
+  function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function shade(h, amt) {
+    const [r, g, b] = hexToRgb(h);
+    const t = amt < 0 ? 0 : 255, p = Math.abs(amt);
+    return `rgb(${Math.round(r + (t - r) * p)},${Math.round(g + (t - g) * p)},${Math.round(b + (t - b) * p)})`;
+  }
+  const COLORS = {
+    [GRASS]: ["#7fa653", "#77a04e", "#6f9949", "#679244", "#5f8a3f", "#57823b"],
+    [MEADOW]: ["#a2a964", "#9ba25e", "#949b58", "#8d9452", "#868d4d", "#7f864a"],
+    [FOREST]: ["#4f7a35", "#4a7432", "#456e2f", "#40682c", "#3b6229", "#365c26"],
+    [SAND]: ["#d9c79a", "#d2bf91", "#cbb889"],
+    [WATER]: ["#5aa3ad", "#4791a3", "#377f98", "#2b6f8c", "#23607f"],
+  };
+
+  function diamond(c, grow) {
+    const w = TW * SPR, h = TH * SPR;
+    c.beginPath();
+    c.moveTo(P + w / 2, P - grow);
+    c.lineTo(P + w + grow, P + h / 2);
+    c.lineTo(P + w / 2, P + h + grow);
+    c.lineTo(P - grow, P + h / 2);
+    c.closePath();
+  }
+  function newCanvas(w, h) { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; return cv; }
+
+  function makeTile(kind, base, seed) {
+    const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P);
+    const c = cv.getContext("2d");
+    diamond(c, 1.2);
+    c.fillStyle = base; c.fill();
+    c.save(); c.clip();
+    const r = mulberry32(seed);
+    const W = cv.width, H = cv.height;
+    if (kind === WATER) {
+      for (let k = 0; k < 7; k++) {
+        c.fillStyle = `rgba(255,255,255,${0.04 + r() * 0.05})`;
+        c.beginPath(); c.ellipse(r() * W, r() * H, 8 + r() * 14, 1.2 + r(), 0, 0, Math.PI * 2); c.fill();
+      }
+      for (let k = 0; k < 5; k++) {
+        c.fillStyle = `rgba(10,40,60,${0.05 + r() * 0.05})`;
+        c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 16, 1.5 + r(), 0, 0, Math.PI * 2); c.fill();
+      }
+    } else if (kind === SAND) {
+      for (let k = 0; k < 160; k++) {
+        c.fillStyle = shade(base, (r() - 0.5) * 0.25);
+        const s = 1 + r() * 1.5; c.fillRect(r() * W, r() * H, s, s);
+      }
+      for (let k = 0; k < 6; k++) {
+        c.fillStyle = shade(base, -0.25 - r() * 0.15);
+        c.beginPath(); c.ellipse(r() * W, r() * H, 1.6 + r() * 1.4, 1 + r(), 0, 0, Math.PI * 2); c.fill();
+      }
+    } else {
+      const n = kind === FOREST ? 150 : 170;
+      for (let k = 0; k < n; k++) {
+        const a = (r() - 0.5) * (kind === FOREST ? 0.3 : 0.22);
+        c.fillStyle = shade(base, a);
+        const s = 1 + r() * 2; c.fillRect(r() * W, r() * H, s, s);
+      }
+      c.lineWidth = 1;
+      for (let k = 0; k < 36; k++) {
+        c.strokeStyle = shade(base, 0.08 + r() * 0.12);
+        const x = r() * W, y = r() * H;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(x + (r() - 0.5) * 2, y - 2.5 - r() * 2.5); c.stroke();
+      }
+      if (kind === FOREST) {
+        for (let k = 0; k < 40; k++) {
+          c.fillStyle = `rgba(${90 + r() * 30},${60 + r() * 20},${30},${0.35})`;
+          c.fillRect(r() * W, r() * H, 1.5, 1.5);
+        }
+      }
+      if (kind === MEADOW) {
+        const fl = ["#f2e9b0", "#f6f3e4", "#d9c35a", "#c9a8d8"];
+        for (let k = 0; k < 10; k++) {
+          c.fillStyle = fl[(r() * fl.length) | 0];
+          c.beginPath(); c.arc(r() * W, r() * H, 1 + r() * 0.8, 0, Math.PI * 2); c.fill();
+        }
+      }
+    }
+    c.restore();
+    return cv;
+  }
+
+  const tileSprites = {};
+  for (const k of [GRASS, MEADOW, FOREST]) {
+    tileSprites[k] = COLORS[k].map((col, s) => [0, 1, 2].map(v => makeTile(k, col, k * 1000 + s * 10 + v)));
+  }
+  tileSprites[SAND] = [COLORS[SAND].map((col, v) => makeTile(SAND, col, 5000 + v))];
+  tileSprites[WATER] = COLORS[WATER].map((col, d) => [0, 1, 2].map(v => makeTile(WATER, col, 6000 + d * 10 + v)));
+
+  const lockSprite = (() => {
+    const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P), c = cv.getContext("2d");
+    diamond(c, 1.2); c.fillStyle = "rgba(12,18,16,0.48)"; c.fill(); return cv;
+  })();
+  const gridSprite = (() => {
+    const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P), c = cv.getContext("2d");
+    diamond(c, -0.5); c.strokeStyle = "rgba(255,255,255,0.22)"; c.lineWidth = 1.5; c.stroke(); return cv;
+  })();
+
+  function dimCopy(cv) {
+    const d = newCanvas(cv.width, cv.height), c = d.getContext("2d");
+    c.drawImage(cv, 0, 0);
+    c.globalCompositeOperation = "source-atop";
+    c.fillStyle = "rgba(12,18,16,0.48)"; c.fillRect(0, 0, d.width, d.height);
+    return d;
+  }
+
+  function makeConifer(hgt, seed) {
+    const r = mulberry32(seed);
+    const W = 36, H = hgt + 14;
+    const cv = newCanvas(W * SPR, H * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const cx = W / 2, base = H - 6;
+    c.fillStyle = "rgba(18,30,12,0.28)";
+    c.beginPath(); c.ellipse(cx + 7, base + 0.5, hgt * 0.32, hgt * 0.13, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#5a3d26"; c.fillRect(cx - 1.4, base - 6, 2.8, 6.5);
+    const greens = ["#2e5b2f", "#335f2d", "#2a5430", "#2f5728"];
+    const g = greens[(r() * greens.length) | 0];
+    const light = shade(g, 0.16), dark = shade(g, -0.3);
+    const layers = 4, w0 = hgt * 0.36;
+    for (let i = 0; i < layers; i++) {
+      const t = i / layers;
+      const yb = base - 4 - t * hgt * 0.7;
+      const yt = yb - hgt * 0.42;
+      const hw = w0 * (1 - t * 0.6);
+      c.fillStyle = light;
+      c.beginPath(); c.moveTo(cx, yt); c.lineTo(cx - hw, yb); c.quadraticCurveTo(cx - hw * 0.4, yb + 2, cx, yb + 1.5); c.closePath(); c.fill();
+      c.fillStyle = dark;
+      c.beginPath(); c.moveTo(cx, yt); c.lineTo(cx + hw, yb); c.quadraticCurveTo(cx + hw * 0.4, yb + 2, cx, yb + 1.5); c.closePath(); c.fill();
+    }
+    return { cv, ax: cx * SPR, ay: base * SPR };
+  }
+  function makeDecid(rad, seed) {
+    const r = mulberry32(seed);
+    const W = rad * 2 + 22, H = rad * 3 + 12;
+    const cv = newCanvas(W * SPR, H * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const cx = W / 2 - 3, base = H - 5;
+    c.fillStyle = "rgba(18,30,12,0.28)";
+    c.beginPath(); c.ellipse(cx + 7, base, rad * 1.05, rad * 0.42, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = "#5e432b"; c.fillRect(cx - 1.4, base - rad * 1.1, 2.8, rad * 1.1 + 0.5);
+    const greens = ["#5d8f3a", "#678f36", "#557f37"];
+    const g = greens[(r() * greens.length) | 0];
+    const ccy = base - rad * 1.1 - rad * 0.7;
+    const blobs = [];
+    for (let k = 0; k < 6; k++) {
+      const a = r() * Math.PI * 2, dd = rad * 0.45 * r();
+      blobs.push({ x: cx + Math.cos(a) * dd, y: ccy + Math.sin(a) * dd * 0.8, rr: rad * (0.55 + r() * 0.2) });
+    }
+    blobs.sort((a, b) => a.y - b.y);
+    for (const b of blobs) {
+      const gr = c.createRadialGradient(b.x - b.rr * 0.35, b.y - b.rr * 0.45, b.rr * 0.1, b.x, b.y, b.rr * 1.1);
+      gr.addColorStop(0, shade(g, 0.22)); gr.addColorStop(0.55, g); gr.addColorStop(1, shade(g, -0.35));
+      c.fillStyle = gr;
+      c.beginPath(); c.arc(b.x, b.y, b.rr, 0, Math.PI * 2); c.fill();
+    }
+    return { cv, ax: cx * SPR, ay: base * SPR };
+  }
+  const conifers = [22, 27, 32, 37].map((h, k) => makeConifer(h, 900 + k));
+  const decids = [7, 9, 11].map((rad, k) => makeDecid(rad, 950 + k));
+  for (const t of [...conifers, ...decids]) t.dim = dimCopy(t.cv);
+
+  // ---------- Canvas och kamera ----------
+  const app = document.getElementById("app");
+  const canvas = document.getElementById("map");
+  const ctx = canvas.getContext("2d");
+  let vw = 0, vh = 0, dpr = 1, bg = null;
+  const START = { x: 0, y: 48 * TH };
+  const cam = { x: START.x, y: START.y, z: 1 };
+  let target = null;          // mjuk kameraförflyttning
+  let dirty = true, showGrid = false, selected = null;
+  const Z_MIN = 0.15, Z_MAX = 2.6;
+
+  function resize() {
+    vw = app.clientWidth; vh = app.clientHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(vw * dpr); canvas.height = Math.round(vh * dpr);
+    bg = ctx.createRadialGradient(vw / 2, vh * 0.45, 0, vw / 2, vh * 0.45, Math.max(vw, vh) * 0.8);
+    bg.addColorStop(0, "#233328"); bg.addColorStop(1, "#111914");
+    dirty = true;
+  }
+  resize();
+  new ResizeObserver(resize).observe(app);
+  cam.z = clamp((vw / (32 * TW)) * 1.6, 0.45, 1.2);
+
+  function clampCam() {
+    cam.x = clamp(cam.x, -N * HW, N * HW);
+    cam.y = clamp(cam.y, 0, N * TH);
+    cam.z = clamp(cam.z, Z_MIN, Z_MAX);
+  }
+  function screenToWorld(sx, sy) { return { x: (sx - vw / 2) / cam.z + cam.x, y: (sy - vh / 2) / cam.z + cam.y }; }
+  function worldToTile(wx, wy) {
+    const a = wx / HW, b = wy / HH;
+    return { x: Math.floor((a + b) / 2), y: Math.floor((b - a) / 2) };
+  }
+
+  // ---------- Ritning ----------
+  function drawTileSprite(sp, sx, sy, z) {
+    ctx.drawImage(sp, sx - HW * z - (P / SPR) * z, sy - (P / SPR) * z, (TW + 2 * P / SPR) * z, (TH + 2 * P / SPR) * z);
+  }
+  function groundSprite(i) {
+    const t = type[i], v = variant[i];
+    if (t === WATER) return tileSprites[WATER][depth[i] - 1][v];
+    if (t === SAND) return tileSprites[SAND][0][v];
+    return tileSprites[t][shadeI[i]][v];
+  }
+  function tilePath(sx, sy, z) {
+    ctx.beginPath();
+    ctx.moveTo(sx, sy); ctx.lineTo(sx + HW * z, sy + HH * z); ctx.lineTo(sx, sy + TH * z); ctx.lineTo(sx - HW * z, sy + HH * z); ctx.closePath();
+  }
+  function gridPoint(x, y) {
+    return { x: ((x - y) * HW - cam.x) * cam.z + vw / 2, y: ((x + y) * HH - cam.y) * cam.z + vh / 2 };
+  }
+  function polyRect(x0, y0, x1, y1) {
+    const a = gridPoint(x0, y0), b = gridPoint(x1, y0), c = gridPoint(x1, y1), d = gridPoint(x0, y1);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
+  }
+
+  let waterVisible = 0;
+  function render(time) {
+    const z = cam.z, cx = vw / 2, cy = vh / 2;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, vw, vh);
+    ctx.imageSmoothingEnabled = true;
+    const slab = 16 * z;
+    const sparkle = z > 0.7;
+    waterVisible = 0;
+
+    // Mark
+    for (let s = 0; s < 2 * N - 1; s++) {
+      const xa = Math.max(0, s - N + 1), xb = Math.min(s, N - 1);
+      for (let x = xa; x <= xb; x++) {
+        const y = s - x;
+        const sx = ((x - y) * HW - cam.x) * z + cx;
+        const sy = ((x + y) * HH - cam.y) * z + cy;
+        if (sx < -HW * z - 4 || sx > vw + HW * z + 4 || sy > vh + 4 || sy < -TH * z - slab - 4) continue;
+        const i = idx(x, y);
+        drawTileSprite(groundSprite(i), sx, sy, z);
+        const water = type[i] === WATER;
+        if (water) {
+          waterVisible++;
+          if (sparkle) {
+            const ph = hash(x, y, SEED + 5);
+            if (ph < 0.35) {
+              const a = Math.pow(Math.max(0, Math.sin(time * 0.0016 + ph * 60)), 6) * 0.55;
+              if (a > 0.02) {
+                ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+                ctx.beginPath(); ctx.ellipse(sx + (ph - 0.17) * 60 * z, sy + HH * z, 7 * z, 1.3 * z, 0, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+          }
+        }
+        const locked = !inU(x, y);
+        // Kartans kant (jordlager)
+        if (x === N - 1 || y === N - 1) {
+          if (x === N - 1) {
+            ctx.fillStyle = water ? "#1c4a5f" : "#4a3a29";
+            ctx.beginPath(); ctx.moveTo(sx + HW * z, sy + HH * z); ctx.lineTo(sx, sy + TH * z); ctx.lineTo(sx, sy + TH * z + slab); ctx.lineTo(sx + HW * z, sy + HH * z + slab); ctx.closePath(); ctx.fill();
+          }
+          if (y === N - 1) {
+            ctx.fillStyle = water ? "#245a72" : "#5e4a33";
+            ctx.beginPath(); ctx.moveTo(sx - HW * z, sy + HH * z); ctx.lineTo(sx, sy + TH * z); ctx.lineTo(sx, sy + TH * z + slab); ctx.lineTo(sx - HW * z, sy + HH * z + slab); ctx.closePath(); ctx.fill();
+          }
+        }
+        if (locked) drawTileSprite(lockSprite, sx, sy, z);
+        else if (showGrid) drawTileSprite(gridSprite, sx, sy, z);
+      }
+    }
+
+    // Gränser för köpbara områden
+    ctx.save();
+    ctx.lineWidth = Math.max(1, 1.2 * Math.min(z, 1.4));
+    ctx.strokeStyle = "rgba(230,215,180,0.22)";
+    ctx.setLineDash([6 * z + 2, 6 * z + 2]);
+    for (let k = PLOT; k < N; k += PLOT) {
+      let a = gridPoint(k, 0), b = gridPoint(k, N);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      a = gridPoint(0, k); b = gridPoint(N, k);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(1.5, 2.4 * Math.min(z, 1.2));
+    ctx.strokeStyle = "rgba(255,246,220,0.75)";
+    polyRect(U.x0, U.y0, U.x1, U.y1); ctx.stroke();
+    ctx.restore();
+
+    // Träd
+    const lod = z < 0.3;
+    for (let s = 0; s < 2 * N - 1; s++) {
+      const xa = Math.max(0, s - N + 1), xb = Math.min(s, N - 1);
+      for (let x = xa; x <= xb; x++) {
+        const y = s - x;
+        const list = trees[idx(x, y)];
+        if (!list) continue;
+        const sx = ((x - y) * HW - cam.x) * z + cx;
+        const sy = ((x + y) * HH - cam.y) * z + cy;
+        if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - 60 * z > vh || sy + TH * z < 0) continue;
+        const locked = !inU(x, y);
+        const n = lod ? 1 : list.length;
+        for (let k = 0; k < n; k++) {
+          const t = list[k];
+          const sp = t.con ? conifers[t.s] : decids[t.s];
+          const img = locked ? sp.dim : sp.cv;
+          const tx = sx + (t.u - t.v) * HW * z;
+          const ty = sy + (t.u + t.v) * HH * z;
+          ctx.drawImage(img, tx - (sp.ax / SPR) * z, ty - (sp.ay / SPR) * z, (img.width / SPR) * z, (img.height / SPR) * z);
+        }
+      }
+    }
+
+    // Vald ruta
+    if (selected) {
+      const sx = ((selected.x - selected.y) * HW - cam.x) * z + cx;
+      const sy = ((selected.x + selected.y) * HH - cam.y) * z + cy;
+      tilePath(sx, sy, z);
+      ctx.fillStyle = "rgba(232,184,74,0.18)"; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = "#e8b84a"; ctx.stroke();
+    }
+  }
+
+  // ---------- Loop ----------
+  let lastDraw = 0, lastT = 0;
+  const vel = { x: 0, y: 0 };
+  let coasting = false;
+  function frame(t) {
+    const dt = Math.min(48, t - (lastT || t)); lastT = t;
+    if (coasting) {
+      cam.x -= (vel.x * dt) / cam.z; cam.y -= (vel.y * dt) / cam.z;
+      const k = Math.pow(0.92, dt / 16);
+      vel.x *= k; vel.y *= k;
+      if (Math.hypot(vel.x, vel.y) < 0.02) coasting = false;
+      clampCam(); dirty = true;
+    }
+    if (target) {
+      const k = 1 - Math.pow(0.78, dt / 16);
+      cam.x += (target.x - cam.x) * k; cam.y += (target.y - cam.y) * k; cam.z += (target.z - cam.z) * k;
+      if (Math.abs(target.z - cam.z) < 0.002 && Math.hypot(target.x - cam.x, target.y - cam.y) < 0.5) { cam.x = target.x; cam.y = target.y; cam.z = target.z; target = null; }
+      clampCam(); dirty = true;
+    }
+    const animate = cam.z > 0.7 && waterVisible > 0 && !reduceMotion;
+    if (dirty || (animate && t - lastDraw > 60)) { render(t); lastDraw = t; dirty = false; }
+    requestAnimationFrame(frame);
+  }
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  requestAnimationFrame(frame);
+
+  // ---------- Touch och mus ----------
+  const pointers = new Map();
+  let pinch = null, tap = null, samples = [];
+  const hint = document.getElementById("hint");
+  let hinted = false;
+  function hideHint() { if (!hinted) { hinted = true; hint.classList.add("gone"); setTimeout(() => { hint.hidden = true; }, 700); } }
+  setTimeout(hideHint, 7000);
+
+  function local(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
+  function startPinch() {
+    const [a, b] = [...pointers.values()];
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: cam.z, w0: screenToWorld(mid.x, mid.y) };
+  }
+
+  canvas.addEventListener("pointerdown", e => {
+    canvas.setPointerCapture(e.pointerId);
+    const p = local(e);
+    pointers.set(e.pointerId, p);
+    coasting = false; target = null;
+    if (pointers.size === 1) { tap = { x: p.x, y: p.y, t: performance.now(), moved: false }; samples = [{ x: p.x, y: p.y, t: performance.now() }]; }
+    if (pointers.size === 2) { startPinch(); if (tap) tap.moved = true; }
+  });
+  canvas.addEventListener("pointermove", e => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev) return;
+    const p = local(e);
+    if (pointers.size === 1) {
+      cam.x -= (p.x - prev.x) / cam.z; cam.y -= (p.y - prev.y) / cam.z;
+      if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; hideHint(); }
+      const now = performance.now();
+      samples.push({ x: p.x, y: p.y, t: now });
+      while (samples.length > 2 && now - samples[0].t > 90) samples.shift();
+      pointers.set(e.pointerId, p);
+    } else if (pointers.size >= 2 && pinch) {
+      pointers.set(e.pointerId, p);
+      const [a, b] = [...pointers.values()];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      cam.z = clamp(pinch.z0 * d / pinch.d0, Z_MIN, Z_MAX);
+      cam.x = pinch.w0.x - (mid.x - vw / 2) / cam.z;
+      cam.y = pinch.w0.y - (mid.y - vh / 2) / cam.z;
+      hideHint();
+    }
+    clampCam(); dirty = true;
+  });
+  function endPointer(e) {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pointers.size === 1) { pinch = null; samples = []; }
+    if (pointers.size === 0) {
+      pinch = null;
+      if (tap && !tap.moved && performance.now() - tap.t < 450 && e.type === "pointerup") selectAt(tap.x, tap.y);
+      else if (samples.length >= 2) {
+        const a = samples[0], b = samples[samples.length - 1], dt = b.t - a.t;
+        if (dt > 0 && performance.now() - b.t < 80) { vel.x = (b.x - a.x) / dt; vel.y = (b.y - a.y) / dt; coasting = Math.hypot(vel.x, vel.y) > 0.15 && !reduceMotion; }
+      }
+      tap = null; samples = [];
+    }
+  }
+  canvas.addEventListener("pointerup", endPointer);
+  canvas.addEventListener("pointercancel", endPointer);
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    const p = local(e);
+    const w = screenToWorld(p.x, p.y);
+    cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), Z_MIN, Z_MAX);
+    cam.x = w.x - (p.x - vw / 2) / cam.z; cam.y = w.y - (p.y - vh / 2) / cam.z;
+    target = null; clampCam(); dirty = true; hideHint();
+  }, { passive: false });
+  document.addEventListener("gesturestart", e => e.preventDefault());
+
+  // ---------- Knappar ----------
+  function zoomBy(f) { const base = target || cam; target = { x: base.x, y: base.y, z: clamp(base.z * f, Z_MIN, Z_MAX) }; }
+  document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.5));
+  document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.5));
+  document.getElementById("center").addEventListener("click", () => {
+    target = { x: START.x, y: START.y, z: clamp((vw / (32 * TW)) * 1.6, 0.45, 1.2) };
+  });
+  const gridBtn = document.getElementById("grid");
+  gridBtn.addEventListener("click", () => {
+    showGrid = !showGrid;
+    gridBtn.setAttribute("aria-pressed", String(showGrid));
+    gridBtn.setAttribute("aria-label", showGrid ? "Dölj rutnät" : "Visa rutnät");
+    dirty = true;
+  });
+
+  // ---------- Info om ruta ----------
+  const info = document.getElementById("info");
+  const INFO = {
+    [GRASS]: ["Gräsmark", "Plan mark. Här kommer du kunna bygga vägar och zoner."],
+    [MEADOW]: ["Äng", "Torrare mark med blommor. Går bra att bygga på."],
+    [FOREST]: ["Skog", "Träden måste röjas innan du bygger. Skog nära bostäder ger trivsel."],
+    [SAND]: ["Strand", "Sandig mark längs vattnet. Bra läge för parker och bostäder."],
+  };
+  function selectAt(px, py) {
+    const w = screenToWorld(px, py);
+    const t = worldToTile(w.x, w.y);
+    if (t.x < 0 || t.y < 0 || t.x >= N || t.y >= N) { closeInfo(); return; }
+    selected = t; dirty = true;
+    const i = idx(t.x, t.y), ty = type[i];
+    let title, text, col;
+    if (ty === WATER) {
+      const shallow = depth[i] <= 2;
+      title = shallow ? "Grunt vatten" : "Djupt vatten";
+      text = shallow ? "Nära land. Här kan vattenpumpar placeras senare." : "Går inte att bygga på.";
+      col = COLORS[WATER][depth[i] - 1];
+    } else {
+      [title, text] = INFO[ty];
+      col = ty === SAND ? COLORS[SAND][0] : COLORS[ty][shadeI[i]];
+    }
+    const locked = !inU(t.x, t.y);
+    document.getElementById("infoTitle").textContent = title;
+    document.getElementById("infoText").textContent = locked ? text + " Området är låst och kan köpas när staden växer." : text;
+    document.getElementById("infoSwatch").style.background = col;
+    const chip = document.getElementById("infoChip");
+    chip.textContent = locked ? "Låst område" : "Ditt område";
+    chip.className = "chip " + (locked ? "lock" : "ok");
+    document.getElementById("infoCoord").textContent = `Ruta ${t.x}, ${t.y}`;
+    info.hidden = false;
+    hideHint();
+  }
+  function closeInfo() { info.hidden = true; selected = null; dirty = true; }
+  document.getElementById("infoClose").addEventListener("click", closeInfo);
+})();
+</script>
