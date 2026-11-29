@@ -117,6 +117,34 @@ button { font: inherit; color: inherit; }
 .demand .bar i { position: absolute; left: 0; right: 0; height: 0; transition: height 0.5s ease; }
 .demand span { font-size: 0.68rem; font-weight: 600; color: var(--ink-dim); }
 
+.title { flex-direction: row; align-items: center; gap: 10px; padding-right: 6px; }
+.title .txt { display: flex; flex-direction: column; gap: 1px; }
+.title .iconbtn { pointer-events: auto; width: 40px; height: 40px; }
+.dlg {
+  position: absolute; inset: 0; z-index: 5;
+  background: rgba(8, 12, 10, 0.6);
+  display: grid; place-items: center;
+  padding-block: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.sheet { width: min(420px, 100%); max-height: 100%; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; }
+.worlds { display: flex; flex-direction: column; gap: 6px; }
+.worlds button {
+  display: flex; gap: 12px; align-items: center; text-align: left;
+  padding: 8px; border-radius: 10px; border: 1px solid var(--panel-line); background: transparent; cursor: pointer;
+}
+.worlds button[aria-pressed="true"] { border-color: var(--accent); background: rgba(232, 184, 74, 0.14); }
+.worlds button:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.worlds i { width: 44px; height: 44px; border-radius: 8px; flex: none; border: 1px solid rgba(255, 255, 255, 0.15); }
+.worlds b { font-family: var(--display); font-weight: 600; font-size: 1.15rem; display: block; line-height: 1.15; }
+.worlds small { color: var(--ink-dim); font-size: 0.82rem; line-height: 1.3; display: block; }
+.warn { margin: 0; font-size: 0.84rem; line-height: 1.35; color: var(--lock); }
+.actions { display: flex; gap: 8px; justify-content: flex-end; }
+.btn { padding: 10px 16px; border-radius: 10px; border: 1px solid var(--panel-line); background: transparent; font-weight: 600; cursor: pointer; }
+.btn.primary { background: var(--accent); color: #1b1608; border-color: transparent; }
+
 .info {
   position: absolute;
   left: calc(12px + env(safe-area-inset-left, 0px));
@@ -162,8 +190,13 @@ button { font: inherit; color: inherit; }
   <canvas id="map" aria-label="Karta över Nystad"></canvas>
 
   <div class="title panel">
-    <h1>Nystad</h1>
-    <span id="popLine">0 invånare</span>
+    <div class="txt">
+      <h1>Nystad</h1>
+      <span id="popLine">0 invånare</span>
+    </div>
+    <button class="iconbtn" type="button" id="worldBtn" aria-label="Ny värld">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
+    </button>
   </div>
 
   <div class="demand panel" role="img" id="demand" aria-label="Efterfrågan på bostäder, handel och industri">
@@ -222,6 +255,18 @@ button { font: inherit; color: inherit; }
     </button>
   </div>
 
+  <div class="dlg" id="worldDlg" hidden>
+    <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="worldDlgTitle">
+      <h2 id="worldDlgTitle">Ny värld</h2>
+      <div class="worlds" id="worldList"></div>
+      <p class="warn">En ny värld ersätter din nuvarande stad. Det går inte att ångra.</p>
+      <div class="actions">
+        <button class="btn" type="button" id="worldCancel">Avbryt</button>
+        <button class="btn primary" type="button" id="worldCreate">Skapa värld</button>
+      </div>
+    </div>
+  </div>
+
   <div class="cam panel" role="toolbar" aria-label="Kamera">
     <button class="iconbtn" id="zoomIn" type="button" aria-label="Zooma in">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
@@ -250,8 +295,20 @@ button { font: inherit; color: inherit; }
   const SPR = 2, P = 2;
   const U = { x0: 32, y0: 32, x1: 64, y1: 64 };
   const PLOT = 32;
-  const SEED = 1129;
-  const WATER = 0, SAND = 1, GRASS = 2, MEADOW = 3, FOREST = 4;
+  let seed = 1129, world = "blandat";
+  const WATER = 0, SAND = 1, GRASS = 2, MEADOW = 3, FOREST = 4, DESERT = 5, SCRUB = 6;
+  const WORLDS = {
+    blandat:  { name: "Blandat", desc: "Sjöar, skog och ängar. Lätt att komma igång.", water: 0.37, river: true, forest: 0.57, meadow: 0.42, bump: 0.17, conifer: 0.7,
+                sw: "linear-gradient(135deg,#3f6a2c 0 34%,#77a04e 34% 68%,#377f98 68%)" },
+    skargard: { name: "Skärgård", desc: "Öar och mycket vatten. Du behöver broar.", water: 0.54, river: false, forest: 0.56, meadow: 0.4, bump: 0.22, scale: 13, conifer: 0.5,
+                sw: "linear-gradient(135deg,#377f98 0 30%,#d9c79a 30% 40%,#77a04e 40% 60%,#377f98 60%)" },
+    skog:     { name: "Djup skog", desc: "Tät granskog överallt. Röj för att få plats.", water: 0.33, river: true, forest: 0.4, meadow: 0.3, bump: 0.17, conifer: 0.85,
+                sw: "linear-gradient(135deg,#2a5430 0 50%,#3b6229 50% 85%,#679244 85%)" },
+    slatt:    { name: "Slättland", desc: "Öppna fält och nästan ingen skog. Mest byggbar mark.", water: 0.31, river: true, forest: 0.72, meadow: 0.5, bump: 0.17, conifer: 0.3,
+                sw: "linear-gradient(135deg,#a2a964 0 45%,#7fa653 45% 90%,#377f98 90%)" },
+    oken:     { name: "Öken", desc: "Sand och buskmark med lite vatten. Grönt bara längs floden.", water: 0.29, river: true, desert: true, bump: 0.17,
+                sw: "linear-gradient(135deg,#dcc08a 0 50%,#b29c64 50% 82%,#4791a3 82%)" },
+  };
   const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // bit 1, 2, 4, 8
 
   // ---------- Brus ----------
@@ -293,17 +350,25 @@ button { font: inherit; color: inherit; }
   const inU = (x, y) => x >= U.x0 && x < U.x1 && y >= U.y0 && y < U.y1;
 
   const isWater = new Uint8Array(N * N);
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      let e = fbm(x / 18, y / 18, SEED, 5);
-      const d = Math.hypot((x - 48) / 48, (y - 48) / 48);
-      e += 0.17 * Math.max(0, 1 - d * 1.5);
-      const ry = 77 + 7 * Math.sin(x / 11 + 1.3) + (fbm(x / 9, 3.7, SEED + 5, 3) - 0.5) * 12;
-      const rw = 1.3 + fbm(x / 7, 9.1, SEED + 9, 2) * 1.6;
-      isWater[idx(x, y)] = (e < 0.37 || Math.abs(y - ry) < rw) ? 1 : 0;
+  const waterAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isWater[idx(x, y)] === 1;
+  // Bygger hela terrängen från världstyp och frö. Anropas när sprites finns.
+  function generate() {
+    const W = WORLDS[world];
+    const sc = W.scale || 18;
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let e = fbm(x / sc, y / sc, seed, 5);
+        const d = Math.hypot((x - 48) / 48, (y - 48) / 48);
+        e += W.bump * Math.max(0, 1 - d * 1.5);
+        let wet = e < W.water;
+        if (W.river && !wet) {
+          const ry = 77 + 7 * Math.sin(x / 11 + 1.3) + (fbm(x / 9, 3.7, seed + 5, 3) - 0.5) * 12;
+          const rw = 1.3 + fbm(x / 7, 9.1, seed + 9, 2) * 1.6;
+          wet = Math.abs(y - ry) < rw;
+        }
+        isWater[idx(x, y)] = wet ? 1 : 0;
+      }
     }
-  }
-  {
     const dist = new Int16Array(N * N).fill(-1);
     const q = [];
     for (let i = 0; i < N * N; i++) if (!isWater[i]) { dist[i] = 0; q.push(i); }
@@ -317,45 +382,49 @@ button { font: inherit; color: inherit; }
       }
     }
     for (let i = 0; i < N * N; i++) depth[i] = isWater[i] ? clamp(dist[i] < 0 ? 5 : dist[i], 1, 5) : 0;
-  }
-  const waterAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isWater[idx(x, y)] === 1;
 
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const i = idx(x, y);
-      variant[i] = (hash(x, y, SEED + 77) * 3) | 0;
-      if (isWater[i]) { type[i] = WATER; continue; }
-      let shore = false;
-      for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) if (waterAt(x + dx, y + dy)) { shore = true; break; }
-      if (shore) { type[i] = SAND; continue; }
-      const m = fbm(x / 13 + 50, y / 13 + 50, SEED + 101, 4);
-      type[i] = m > 0.57 ? FOREST : m < 0.42 ? MEADOW : GRASS;
-      const s = fbm(x / 5 + 7, y / 5 + 3, SEED + 33, 3);
-      shadeI[i] = clamp(Math.floor(((s - 0.3) / 0.4) * 6), 0, 5);
-    }
-  }
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const i = idx(x, y), t = type[i];
-      const r = mulberry32(i * 7919 + SEED);
-      let count = 0, conProb = 0.4;
-      if (t === FOREST) {
-        const edge = DIRS.some(([dx, dy]) => {
-          const nx = x + dx, ny = y + dy;
-          return nx >= 0 && ny >= 0 && nx < N && ny < N && type[idx(nx, ny)] !== FOREST;
-        });
-        count = edge ? 1 + (r() < 0.5 ? 1 : 0) : 2 + Math.floor(r() * 3);
-        conProb = 0.7;
-      } else if (t === GRASS) count = r() < 0.035 ? 1 : 0;
-      else if (t === MEADOW) count = r() < 0.02 ? 1 : 0;
-      if (!count) continue;
-      const list = [];
-      for (let k = 0; k < count; k++) {
-        const con = r() < conProb;
-        list.push({ u: 0.18 + r() * 0.64, v: 0.18 + r() * 0.64, con, s: Math.floor(r() * (con ? 4 : 3)) });
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const i = idx(x, y);
+        variant[i] = (hash(x, y, seed + 77) * 3) | 0;
+        shadeI[i] = 0;
+        if (isWater[i]) { type[i] = WATER; continue; }
+        let shore = false;
+        for (let dy = -1; dy <= 1 && !shore; dy++) for (let dx = -1; dx <= 1; dx++) if (waterAt(x + dx, y + dy)) { shore = true; break; }
+        const s = fbm(x / 5 + 7, y / 5 + 3, seed + 33, 3);
+        shadeI[i] = clamp(Math.floor(((s - 0.3) / 0.4) * 6), 0, 5);
+        const m = fbm(x / 13 + 50, y / 13 + 50, seed + 101, 4);
+        if (W.desert) type[i] = shore ? GRASS : m > 0.6 ? SCRUB : DESERT;
+        else if (shore) type[i] = SAND;
+        else type[i] = m > W.forest ? FOREST : m < W.meadow ? MEADOW : GRASS;
       }
-      list.sort((a, b) => (a.u + a.v) - (b.u + b.v));
-      trees[i] = list;
+    }
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const i = idx(x, y), t = type[i];
+        trees[i] = null;
+        const r = mulberry32(i * 7919 + seed);
+        const list = [];
+        const add = sp => list.push({ u: 0.18 + r() * 0.64, v: 0.18 + r() * 0.64, sp });
+        const leaf = cp => r() < cp ? conifers[(r() * conifers.length) | 0] : decids[(r() * decids.length) | 0];
+        if (t === FOREST) {
+          const edge = DIRS.some(([dx, dy]) => {
+            const nx = x + dx, ny = y + dy;
+            return nx >= 0 && ny >= 0 && nx < N && ny < N && type[idx(nx, ny)] !== FOREST;
+          });
+          const count = edge ? 1 + (r() < 0.5 ? 1 : 0) : 2 + Math.floor(r() * 3);
+          for (let k = 0; k < count; k++) add(leaf(W.conifer));
+        } else if (t === GRASS) {
+          if (W.desert) { if (r() < 0.45) { add(palms[(r() * palms.length) | 0]); if (r() < 0.4) add(palms[(r() * palms.length) | 0]); } }
+          else if (r() < 0.035) add(leaf(0.4));
+        } else if (t === MEADOW) { if (r() < 0.02) add(leaf(0.4)); }
+        else if (t === DESERT) { if (r() < 0.03) add(cacti[(r() * cacti.length) | 0]); }
+        else if (t === SCRUB) {
+          if (r() < 0.5) { add(shrubs[(r() * shrubs.length) | 0]); if (r() < 0.5) add(shrubs[(r() * shrubs.length) | 0]); }
+          if (r() < 0.05) add(cacti[(r() * cacti.length) | 0]);
+        }
+        if (list.length) { list.sort((p, q2) => (p.u + p.v) - (q2.u + q2.v)); trees[i] = list; }
+      }
     }
   }
 
@@ -397,16 +466,21 @@ button { font: inherit; color: inherit; }
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar) }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar) }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
-  function load() {
+  function readSave() {
     try {
       const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return;
+      if (!raw) return null;
       const d = JSON.parse(raw);
-      if (!d || typeof d.r !== "string" || d.r.length !== N * N || d.a.length !== N * N) return;
+      if (!d || typeof d.r !== "string" || d.r.length !== N * N || typeof d.a !== "string" || d.a.length !== N * N) return null;
+      return d;
+    } catch (e) { return null; }
+  }
+  function applySave(d) {
+    try {
       for (let i = 0; i < N * N; i++) { road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
       for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
       const ok = k => typeof d[k] === "string" && d[k].length === N * N;
@@ -419,7 +493,6 @@ button { font: inherit; color: inherit; }
       }
     } catch (e) { /* ignorera trasig sparning */ }
   }
-  load();
 
   // ---------- Färger och sprites ----------
   function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -433,6 +506,8 @@ button { font: inherit; color: inherit; }
     [MEADOW]: ["#a2a964", "#9ba25e", "#949b58", "#8d9452", "#868d4d", "#7f864a"],
     [FOREST]: ["#4f7a35", "#4a7432", "#456e2f", "#40682c", "#3b6229", "#365c26"],
     [SAND]: ["#d9c79a", "#d2bf91", "#cbb889"],
+    [DESERT]: ["#dcc08a", "#d6b981", "#d0b279", "#caab72", "#c4a46b", "#be9d65"],
+    [SCRUB]: ["#b9a36a", "#b29c64", "#ab955e", "#a48e59", "#9d8754", "#96804f"],
     [WATER]: ["#5aa3ad", "#4791a3", "#377f98", "#2b6f8c", "#23607f"],
   };
 
@@ -464,7 +539,15 @@ button { font: inherit; color: inherit; }
         c.fillStyle = `rgba(10,40,60,${0.05 + r() * 0.05})`;
         c.beginPath(); c.ellipse(r() * W, r() * H, 10 + r() * 16, 1.5 + r(), 0, 0, Math.PI * 2); c.fill();
       }
-    } else if (kind === SAND) {
+    } else if (kind === SAND || kind === DESERT) {
+      if (kind === DESERT) {
+        c.lineWidth = 1.2;
+        for (let k = 0; k < 5; k++) {
+          c.strokeStyle = shade(base, k % 2 ? 0.1 : -0.1);
+          const x = r() * W, y = r() * H, l = 14 + r() * 22;
+          c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + l / 2, y - 3, x + l, y + 1); c.stroke();
+        }
+      }
       for (let k = 0; k < 160; k++) {
         c.fillStyle = shade(base, (r() - 0.5) * 0.25);
         const s = 1 + r() * 1.5; c.fillRect(r() * W, r() * H, s, s);
@@ -505,7 +588,7 @@ button { font: inherit; color: inherit; }
   }
 
   const tileSprites = {};
-  for (const k of [GRASS, MEADOW, FOREST]) {
+  for (const k of [GRASS, MEADOW, FOREST, DESERT, SCRUB]) {
     tileSprites[k] = COLORS[k].map((col, s) => [0, 1, 2].map(v => makeTile(k, col, k * 1000 + s * 10 + v)));
   }
   tileSprites[SAND] = [COLORS[SAND].map((col, v) => makeTile(SAND, col, 5000 + v))];
@@ -585,7 +668,78 @@ button { font: inherit; color: inherit; }
   }
   const conifers = [22, 27, 32, 37].map((h, k) => makeConifer(h, 900 + k));
   const decids = [7, 9, 11].map((rad, k) => makeDecid(rad, 950 + k));
-  for (const t of [...conifers, ...decids]) t.dim = dimCopy(t.cv);
+  function makeCactus(hgt, seed2) {
+    const r = mulberry32(seed2);
+    const W = 34, H = hgt + 12;
+    const cv = newCanvas(W * SPR, H * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const cx = W / 2 - 2, base = H - 5;
+    c.fillStyle = "rgba(60,40,10,0.26)";
+    c.beginPath(); c.ellipse(cx + 6, base + 0.5, hgt * 0.34, hgt * 0.11, 0, 0, Math.PI * 2); c.fill();
+    const a1 = base - hgt * (0.35 + r() * 0.15), a2 = base - hgt * (0.5 + r() * 0.15);
+    const body = () => {
+      c.beginPath();
+      c.moveTo(cx, base); c.lineTo(cx, base - hgt + 2.5);
+      c.moveTo(cx, a1); c.lineTo(cx - 6, a1); c.lineTo(cx - 6, a1 - hgt * 0.28);
+      c.moveTo(cx, a2); c.lineTo(cx + 6, a2); c.lineTo(cx + 6, a2 - hgt * 0.22);
+      c.stroke();
+    };
+    c.lineCap = "round"; c.lineJoin = "round";
+    c.strokeStyle = "#3f7340"; c.lineWidth = 5; body();
+    c.save(); c.translate(-0.9, 0); c.strokeStyle = "#63a058"; c.lineWidth = 1.8; body(); c.restore();
+    return { cv, ax: cx * SPR, ay: base * SPR };
+  }
+  function makePalm(hgt, seed2) {
+    const r = mulberry32(seed2);
+    const W = 44, H = hgt + 20;
+    const cv = newCanvas(W * SPR, H * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const cx = W / 2 - 3, base = H - 5, lean = 3 + r() * 4;
+    const tx = cx + lean, ty = base - hgt;
+    c.fillStyle = "rgba(40,35,10,0.26)";
+    c.beginPath(); c.ellipse(cx + 9, base + 0.5, 10, 3.6, 0, 0, Math.PI * 2); c.fill();
+    c.lineCap = "round";
+    c.strokeStyle = "#7d5f3e"; c.lineWidth = 2.8;
+    c.beginPath(); c.moveTo(cx, base); c.quadraticCurveTo(cx - 1, base - hgt * 0.5, tx, ty); c.stroke();
+    c.strokeStyle = "#a08258"; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(cx - 0.8, base); c.quadraticCurveTo(cx - 1.8, base - hgt * 0.5, tx - 0.8, ty); c.stroke();
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + r() * 0.3;
+      const len = 11 + r() * 4;
+      const ex = tx + Math.cos(a) * len, ey = ty + Math.sin(a) * len * 0.45 + 5;
+      c.strokeStyle = Math.cos(a) < 0 ? "#5a9a48" : "#3b7436"; c.lineWidth = 2.4;
+      c.beginPath(); c.moveTo(tx, ty); c.quadraticCurveTo((tx + ex) / 2, ty - 7, ex, ey); c.stroke();
+    }
+    return { cv, ax: cx * SPR, ay: base * SPR };
+  }
+  function makeShrub(seed2) {
+    const r = mulberry32(seed2);
+    const W = 22, H = 16;
+    const cv = newCanvas(W * SPR, H * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const cx = W / 2 - 2, base = H - 4;
+    c.fillStyle = "rgba(60,40,10,0.24)";
+    c.beginPath(); c.ellipse(cx + 3, base + 0.5, 6, 2.2, 0, 0, Math.PI * 2); c.fill();
+    const col = ["#7d8244", "#8f8a4e", "#6f7a45"][(r() * 3) | 0];
+    for (let k = 0; k < 4; k++) {
+      const bx = cx + (r() - 0.5) * 6, by = base - 2.5 - r() * 2.5, rr = 2.4 + r() * 1.6;
+      c.fillStyle = shade(col, -0.18); c.beginPath(); c.arc(bx, by, rr, 0, Math.PI * 2); c.fill();
+      c.fillStyle = shade(col, 0.14); c.beginPath(); c.arc(bx - rr * 0.25, by - rr * 0.3, rr * 0.6, 0, Math.PI * 2); c.fill();
+    }
+    return { cv, ax: cx * SPR, ay: base * SPR };
+  }
+  const cacti = [16, 21, 26].map((h, k) => makeCactus(h, 970 + k));
+  const palms = [26, 31, 36].map((h, k) => makePalm(h, 980 + k));
+  const shrubs = [0, 1, 2].map(k => makeShrub(990 + k));
+  for (const t of [...conifers, ...decids, ...cacti, ...palms, ...shrubs]) t.dim = dimCopy(t.cv);
+
+  // Starta världen: läs sparning, bygg terräng, lägg på det sparade
+  {
+    const d = readSave();
+    if (d && WORLDS[d.w]) { world = d.w; seed = (d.s | 0) || 1129; }
+    generate();
+    if (d) applySave(d);
+  }
 
   // Zonmarkeringar
   function zoneSprite(col, alpha) {
@@ -981,7 +1135,7 @@ button { font: inherit; color: inherit; }
         if (water) {
           waterVisible++;
           if (sparkle && !rt) {
-            const ph = hash(x, y, SEED + 5);
+            const ph = hash(x, y, seed + 5);
             if (ph < 0.35) {
               const a = Math.pow(Math.max(0, Math.sin(time * 0.0016 + ph * 60)), 6) * 0.55;
               if (a > 0.02) {
@@ -1049,7 +1203,7 @@ button { font: inherit; color: inherit; }
         const n = lod ? 1 : list.length;
         for (let k = 0; k < n; k++) {
           const t = list[k];
-          const sp = t.con ? conifers[t.s] : decids[t.s];
+          const sp = t.sp;
           const img = locked ? sp.dim : sp.cv;
           const tx = sx + (t.u - t.v) * HW * z;
           const ty = sy + (t.u + t.v) * HH * z;
@@ -1465,6 +1619,43 @@ button { font: inherit; color: inherit; }
     dirty = true;
   });
 
+  // ---------- Ny värld ----------
+  const worldDlg = document.getElementById("worldDlg");
+  const worldList = document.getElementById("worldList");
+  let worldChoice = world;
+  const worldBtns = Object.keys(WORLDS).map(k => {
+    const b = document.createElement("button");
+    b.type = "button";
+    const sw = document.createElement("i"); sw.style.background = WORLDS[k].sw;
+    const tx = document.createElement("span");
+    const nm = document.createElement("b"); nm.textContent = WORLDS[k].name;
+    const ds = document.createElement("small"); ds.textContent = WORLDS[k].desc;
+    tx.append(nm, ds); b.append(sw, tx);
+    b.addEventListener("click", () => pickWorld(k));
+    worldList.append(b);
+    return [k, b];
+  });
+  function pickWorld(k) { worldChoice = k; for (const [key, b] of worldBtns) b.setAttribute("aria-pressed", String(key === k)); }
+  document.getElementById("worldBtn").addEventListener("click", () => { pickWorld(world); worldDlg.hidden = false; });
+  document.getElementById("worldCancel").addEventListener("click", () => { worldDlg.hidden = true; });
+  worldDlg.addEventListener("click", e => { if (e.target === worldDlg) worldDlg.hidden = true; });
+  document.getElementById("worldCreate").addEventListener("click", () => {
+    world = worldChoice;
+    seed = 1 + ((Math.random() * 999983) | 0);
+    for (const a of [road, axis, cleared, zone, bld, bvar, age]) a.fill(0);
+    undoStack.length = 0; undoBtn.disabled = true;
+    clearPlan();
+    generate();
+    save();
+    worldDlg.hidden = true;
+    closeInfo();
+    setTool("hand");
+    cam.x = START.x; cam.y = START.y; cam.z = homeZoom(); target = null; coasting = false;
+    tick();
+    showStatus(`Ny värld: ${WORLDS[world].name}`, 2500);
+    dirty = true;
+  });
+
   // ---------- Info om ruta ----------
   const info = document.getElementById("info");
   const INFO = {
@@ -1472,6 +1663,8 @@ button { font: inherit; color: inherit; }
     [MEADOW]: ["Äng", "Torrare mark med blommor. Går bra att bygga på."],
     [FOREST]: ["Skog", "Skogen röjs när du bygger här. Skog nära bostäder ger trivsel."],
     [SAND]: ["Strand", "Sandig mark längs vattnet. Bra läge för parker och bostäder."],
+    [DESERT]: ["Öken", "Torr sand. Går bra att bygga på."],
+    [SCRUB]: ["Buskmark", "Torr mark med låga buskar. De röjs när du bygger."],
   };
   function selectAt(qx, qy) {
     const t = tileAtScreen(qx, qy, false);
