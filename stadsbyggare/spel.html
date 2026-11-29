@@ -150,6 +150,12 @@ button { font: inherit; color: inherit; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .toolbar .iconbtn { width: 42px; }
 #svcpick { grid-template-columns: repeat(3, auto); }
+.field { display: flex; flex-direction: column; gap: 5px; font-size: 0.8rem; color: var(--ink-dim); }
+.field input { font: inherit; font-size: 1rem; color: var(--ink); padding: 9px 11px; border-radius: 9px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.06); -webkit-user-select: text; user-select: text; }
+.field input:focus-visible { outline: 2px solid var(--accent); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.info .btn { align-self: flex-start; margin-top: 2px; }
+.actions { flex-wrap: wrap; }
 .note { margin: 0; font-size: 0.82rem; line-height: 1.35; color: var(--ink-dim); }
 
 .title { flex-direction: row; align-items: center; gap: 10px; padding-right: 6px; }
@@ -226,10 +232,10 @@ button { font: inherit; color: inherit; }
 
   <div class="title panel">
     <div class="txt">
-      <h1>Nystad</h1>
+      <h1 id="cityName">Nystad</h1>
       <span id="popLine">0 invånare</span>
     </div>
-    <button class="iconbtn" type="button" id="worldBtn" aria-label="Ny värld">
+    <button class="iconbtn" type="button" id="worldBtn" aria-label="Dina städer">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg>
     </button>
   </div>
@@ -297,6 +303,7 @@ button { font: inherit; color: inherit; }
       <span class="chip" id="infoChip"></span>
       <span class="coord" id="infoCoord"></span>
     </div>
+    <button class="btn primary" type="button" id="buyBtn" hidden></button>
   </section>
 
   <div class="toolbar panel" role="toolbar" aria-label="Verktyg">
@@ -347,12 +354,26 @@ button { font: inherit; color: inherit; }
     </div>
   </div>
 
+  <div class="dlg" id="slotDlg" hidden>
+    <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="slotTitle">
+      <h2 id="slotTitle">Dina städer</h2>
+      <div class="worlds" id="slotList"></div>
+      <p class="note">Städerna sparas automatiskt i den här enheten.</p>
+      <div class="actions">
+        <button class="btn" type="button" id="slotClose">Stäng</button>
+        <button class="btn" type="button" id="slotNew">Ny värld</button>
+        <button class="btn primary" type="button" id="slotPlay">Spela</button>
+      </div>
+    </div>
+  </div>
+
   <div class="dlg" id="worldDlg" hidden>
     <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="worldDlgTitle">
       <h2 id="worldDlgTitle">Ny värld</h2>
       <div class="worlds" id="worldList"></div>
       <label class="check"><input type="checkbox" id="worldFree"> Obegränsat med pengar</label>
-      <p class="warn">En ny värld ersätter din nuvarande stad. Det går inte att ångra.</p>
+      <label class="field">Stadens namn <input type="text" id="cityInput" maxlength="18" value="Nystad" autocomplete="off"></label>
+      <p class="warn" id="worldWarn">Den här sparplatsen har redan en stad. Den ersätts och det går inte att ångra.</p>
       <div class="actions">
         <button class="btn" type="button" id="worldCancel">Avbryt</button>
         <button class="btn primary" type="button" id="worldCreate">Skapa värld</button>
@@ -389,7 +410,22 @@ button { font: inherit; color: inherit; }
   const TW = 64, TH = 32;
   const HW = TW / 2, HH = TH / 2;
   const SPR = 2, P = 2;
-  const U = { x0: 32, y0: 32, x1: 64, y1: 64 };
+  const HOME = { x0: 32, y0: 32, x1: 64, y1: 64 };   // startområdet
+  let U = { ...HOME };                                // omslutande ruta kring all ägd mark
+  const own = new Uint8Array(9); own[4] = 1;          // ägda områden, 3 x 3
+  function recalcU() {
+    let x0 = 3, y0 = 3, x1 = -1, y1 = -1;
+    for (let q = 0; q < 9; q++) if (own[q]) { x0 = Math.min(x0, q % 3); x1 = Math.max(x1, q % 3); y0 = Math.min(y0, (q / 3) | 0); y1 = Math.max(y1, (q / 3) | 0); }
+    U = { x0: x0 * 32, y0: y0 * 32, x1: (x1 + 1) * 32, y1: (y1 + 1) * 32 };
+  }
+  const plotOf = (x, y) => (y >> 5) * 3 + (x >> 5);
+  const ownedCount = () => own.reduce((a, b) => a + b, 0);
+  const plotPrice = () => 20000 * ownedCount();
+  function buyable(q) {
+    if (own[q]) return false;
+    const qx = q % 3, qy = (q / 3) | 0;
+    return [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => qx + dx >= 0 && qx + dx < 3 && qy + dy >= 0 && qy + dy < 3 && own[(qy + dy) * 3 + qx + dx]);
+  }
   const PLOT = 32;
   let seed = 1129, world = "blandat";
   const WATER = 0, SAND = 1, GRASS = 2, MEADOW = 3, FOREST = 4, DESERT = 5, SCRUB = 6;
@@ -443,11 +479,11 @@ button { font: inherit; color: inherit; }
   const depth = new Uint8Array(N * N);
   const variant = new Uint8Array(N * N);
   const trees = new Array(N * N);
-  const inU = (x, y) => x >= U.x0 && x < U.x1 && y >= U.y0 && y < U.y1;
+  const inU = (x, y) => x >= 0 && y >= 0 && x < N && y < N && own[plotOf(x, y)] === 1;
 
   const isWater = new Uint8Array(N * N);
   const fixed = new Uint8Array(N * N);   // inkommande motorväg, kan inte rivas
-  let hwy = { x: U.x0 + 2, y: 48 };      // motorvägens slut i startområdet
+  let hwy = { x: HOME.x0 + 2, y: 48 };      // motorvägens slut i startområdet
   const waterAt = (x, y) => x >= 0 && y >= 0 && x < N && y < N && isWater[idx(x, y)] === 1;
   // Bygger hela terrängen från världstyp och frö. Anropas när sprites finns.
   function generate() {
@@ -500,15 +536,15 @@ button { font: inherit; color: inherit; }
     // Inkommande motorväg från kartans kant in i startområdet
     fixed.fill(0);
     let hy = 48, best = 1e9;
-    for (let y = U.y0 + 4; y < U.y1 - 4; y++) {
+    for (let y = HOME.y0 + 4; y < HOME.y1 - 4; y++) {
       let dry = true, wet = 0;
-      for (let x = U.x0; x < U.x0 + 5; x++) if (isWater[idx(x, y)]) dry = false;
+      for (let x = HOME.x0; x < HOME.x0 + 5; x++) if (isWater[idx(x, y)]) dry = false;
       if (!dry) continue;
-      for (let x = 0; x < U.x0; x++) wet += isWater[idx(x, y)];
+      for (let x = 0; x < HOME.x0; x++) wet += isWater[idx(x, y)];
       const score = wet * 2 + Math.abs(y - 48);
       if (score < best) { best = score; hy = y; }
     }
-    hwy = { x: U.x0 + 2, y: hy };
+    hwy = { x: HOME.x0 + 2, y: hy };
     for (let x = 0; x <= hwy.x; x++) {
       const i = idx(x, hy);
       road[i] = HIGHWAY; fixed[i] = 1; axis[i] = isWater[i] ? 1 : 0;
@@ -618,20 +654,24 @@ button { font: inherit; color: inherit; }
   const fmt = n => `${Math.round(n).toLocaleString("sv-SE")} kr`;
 
   // Sparat läge
-  const SAVE_KEY = "nystad-v1";
+  const SLOTS = 3;
+  const keyOf = k => k === 0 ? "nystad-v1" : `nystad-v1-s${k + 1}`;
+  let slot = 0, cityName = "Nystad";
+  try { slot = clamp(+localStorage.getItem("nystad-slot") || 0, 0, SLOTS - 1); } catch (e) { /* börja på plats 1 */ }
   let saveTimer = 0;
   function save() {
     try {
       const c = [];
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ w: world, s: seed, r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util), m: money, fm: freeMoney ? 1 : 0, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
+      localStorage.setItem("nystad-slot", String(slot));
+      localStorage.setItem(keyOf(slot), JSON.stringify({ w: world, s: seed, n: cityName, p: population, o: Array.from(own).join(""), r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), u: s(util), m: money, fm: freeMoney ? 1 : 0, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
-  function readSave() {
+  function readSave(k) {
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
+      const raw = localStorage.getItem(keyOf(k === undefined ? slot : k));
       if (!raw) return null;
       const d = JSON.parse(raw);
       if (!d || typeof d.r !== "string" || d.r.length !== N * N || typeof d.a !== "string" || d.a.length !== N * N) return null;
@@ -643,6 +683,9 @@ button { font: inherit; color: inherit; }
       for (let i = 0; i < N * N; i++) { if (fixed[i]) continue; road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
       if (Number.isFinite(d.m)) money = d.m;
       freeMoney = !!d.fm;
+      if (typeof d.n === "string" && d.n.trim()) cityName = d.n.slice(0, 18);
+      if (typeof d.o === "string" && d.o.length === 9) for (let q = 0; q < 9; q++) own[q] = d.o[q] === "1" ? 1 : 0;
+      own[4] = 1;
       if (Number.isFinite(d.mo)) month = d.mo | 0;
       if (Array.isArray(d.tx)) for (let k = 1; k <= 3; k++) if (Number.isFinite(d.tx[k - 1])) taxes[k] = clamp(d.tx[k - 1] | 0, 0, 20);
       for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
@@ -903,6 +946,7 @@ button { font: inherit; color: inherit; }
     if (d && WORLDS[d.w]) { world = d.w; seed = (d.s | 0) || 1129; }
     generate();
     if (d) applySave(d);
+    recalcU();
   }
 
   // Zonmarkeringar
@@ -1477,7 +1521,18 @@ button { font: inherit; color: inherit; }
     ctx.setLineDash([]);
     ctx.lineWidth = Math.max(1.5, 2.4 * Math.min(z, 1.2));
     ctx.strokeStyle = "rgba(255,246,220,0.75)";
-    polyRect(U.x0, U.y0, U.x1, U.y1); ctx.stroke();
+    ctx.beginPath();
+    for (let q = 0; q < 9; q++) {
+      if (!own[q]) continue;
+      const qx = q % 3, qy = (q / 3) | 0, gx = qx * 32, gy = qy * 32;
+      const has = (dx, dy) => qx + dx >= 0 && qx + dx < 3 && qy + dy >= 0 && qy + dy < 3 && own[(qy + dy) * 3 + qx + dx];
+      const edge = (x0, y0, x1, y1) => { const a = gridPoint(x0, y0), b = gridPoint(x1, y1); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); };
+      if (!has(0, -1)) edge(gx, gy, gx + 32, gy);
+      if (!has(1, 0)) edge(gx + 32, gy, gx + 32, gy + 32);
+      if (!has(0, 1)) edge(gx, gy + 32, gx + 32, gy + 32);
+      if (!has(-1, 0)) edge(gx, gy, gx, gy + 32);
+    }
+    ctx.stroke();
     ctx.restore();
 
     drawCars(z);
@@ -1522,6 +1577,23 @@ button { font: inherit; color: inherit; }
           const ty = sy + (t.u + t.v) * HH * z;
           ctx.drawImage(img, tx - (sp.ax / SPR) * z, ty - (sp.ay / SPR) * z, (img.width / SPR) * z, (img.height / SPR) * z);
         }
+      }
+    }
+
+    // Skyltar på områden som går att köpa
+    if (z < 1.3) {
+      ctx.font = '600 13px "Barlow", system-ui, sans-serif';
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const label = `Köp · ${freeMoney ? "gratis" : fmt(plotPrice())}`;
+      const tw = ctx.measureText(label).width + 20;
+      for (let q = 0; q < 9; q++) {
+        if (!buyable(q)) continue;
+        const g = gridPoint((q % 3) * 32 + 16, ((q / 3) | 0) * 32 + 16);
+        if (g.x < -80 || g.x > vw + 80 || g.y < -30 || g.y > vh + 30) continue;
+        ctx.fillStyle = "rgba(17,25,21,0.88)";
+        ctx.beginPath(); ctx.roundRect(g.x - tw / 2, g.y - 13, tw, 26, 13); ctx.fill();
+        ctx.strokeStyle = "rgba(232,184,74,0.7)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.fillStyle = "#e8b84a"; ctx.fillText(label, g.x, g.y + 1);
       }
     }
 
@@ -2305,26 +2377,107 @@ button { font: inherit; color: inherit; }
     return [k, b];
   });
   function pickWorld(k) { worldChoice = k; for (const [key, b] of worldBtns) b.setAttribute("aria-pressed", String(key === k)); }
-  document.getElementById("worldBtn").addEventListener("click", () => { pickWorld(world); worldFree.checked = freeMoney; worldDlg.hidden = false; });
+  const nameEl = document.getElementById("cityName");
+  const cityInput = document.getElementById("cityInput");
+  const slotDlg = document.getElementById("slotDlg"), slotList = document.getElementById("slotList");
+  const slotPlay = document.getElementById("slotPlay");
+  let slotChoice = 0, slotMeta = [];
+  function resetState() {
+    for (const a of [road, axis, cleared, zone, bld, bvar, age, util, powered, watered, lack, happy]) a.fill(0);
+    undoStack.length = 0; undoBtn.disabled = true;
+    money = START_MONEY; month = 0; monthTick = 0; freeMoney = false;
+    taxes[1] = taxes[2] = taxes[3] = 9;
+    cars.length = 0; population = 0;
+    own.fill(0); own[4] = 1;
+    cityName = "Nystad";
+    clearTimeout(saveTimer);
+    clearPlan();
+  }
+  function afterLoad(msg) {
+    recalcU(); syncTaxUI();
+    nameEl.textContent = cityName;
+    closeInfo(); setTool("hand");
+    cam.x = START.x; cam.y = START.y; cam.z = homeZoom(); target = null; coasting = false;
+    tick();
+    showStatus(msg, 6000);
+    dirty = true;
+  }
+  function pickSlot(k) {
+    slotChoice = k;
+    [...slotList.children].forEach((b, n) => b.setAttribute("aria-pressed", String(n === k)));
+    slotPlay.disabled = !slotMeta[k] || k === slot;
+  }
+  function openSlots() {
+    save();
+    slotList.textContent = "";
+    slotMeta = [];
+    for (let k = 0; k < SLOTS; k++) {
+      const d = readSave(k);
+      slotMeta[k] = d;
+      const b = document.createElement("button"); b.type = "button";
+      const sw = document.createElement("i");
+      sw.style.background = d && WORLDS[d.w] ? WORLDS[d.w].sw : "rgba(255,255,255,0.08)";
+      const tx = document.createElement("span");
+      const nm = document.createElement("b"), ds = document.createElement("small");
+      if (d) {
+        const mo = d.mo | 0;
+        nm.textContent = (typeof d.n === "string" && d.n) || "Nystad";
+        ds.textContent = `${WORLDS[d.w] ? WORLDS[d.w].name : "Blandat"} · ${(d.p | 0).toLocaleString("sv-SE")} invånare · ${MONTHS[mo % 12]} år ${1 + Math.floor(mo / 12)}${k === slot ? " · spelas nu" : ""}`;
+      } else { nm.textContent = `Plats ${k + 1}`; ds.textContent = "Tom plats. Välj Ny värld för att börja här."; }
+      tx.append(nm, ds); b.append(sw, tx);
+      b.addEventListener("click", () => pickSlot(k));
+      slotList.append(b);
+    }
+    pickSlot(slot);
+    slotDlg.hidden = false;
+  }
+  document.getElementById("worldBtn").addEventListener("click", openSlots);
+  document.getElementById("slotClose").addEventListener("click", () => { slotDlg.hidden = true; });
+  slotDlg.addEventListener("click", e => { if (e.target === slotDlg) slotDlg.hidden = true; });
+  slotPlay.addEventListener("click", () => {
+    const d = slotMeta[slotChoice];
+    if (!d || slotChoice === slot) return;
+    slot = slotChoice;
+    resetState();
+    world = WORLDS[d.w] ? d.w : "blandat"; seed = (d.s | 0) || 1129;
+    generate(); applySave(d);
+    save();
+    slotDlg.hidden = true;
+    afterLoad(`Laddade ${cityName}`);
+  });
+  document.getElementById("slotNew").addEventListener("click", () => {
+    slotDlg.hidden = true;
+    pickWorld(world);
+    worldFree.checked = false;
+    cityInput.value = "Nystad";
+    document.getElementById("worldWarn").hidden = !slotMeta[slotChoice];
+    worldDlg.hidden = false;
+  });
   document.getElementById("worldCancel").addEventListener("click", () => { worldDlg.hidden = true; });
   worldDlg.addEventListener("click", e => { if (e.target === worldDlg) worldDlg.hidden = true; });
   document.getElementById("worldCreate").addEventListener("click", () => {
+    slot = slotChoice;
+    resetState();
     world = worldChoice;
     seed = 1 + ((Math.random() * 999983) | 0);
-    for (const a of [road, axis, cleared, zone, bld, bvar, age, util, powered, watered, lack]) a.fill(0);
-    undoStack.length = 0; undoBtn.disabled = true;
-    money = START_MONEY; month = 0; monthTick = 0;
-    freeMoney = worldFree.checked; cars.length = 0;
-    taxes[1] = taxes[2] = taxes[3] = 9; syncTaxUI();
-    clearPlan();
+    freeMoney = worldFree.checked;
+    cityName = cityInput.value.trim().slice(0, 18) || "Nystad";
     generate();
     save();
     worldDlg.hidden = true;
-    closeInfo();
-    setTool("hand");
-    cam.x = START.x; cam.y = START.y; cam.z = homeZoom(); target = null; coasting = false;
-    tick();
-    showStatus(`Ny värld: ${WORLDS[world].name} · Bygg en väg från motorvägens slut`, 6000);
+    afterLoad(`${cityName} · ${WORLDS[world].name} · Bygg en väg från motorvägens slut`);
+  });
+
+  // ---------- Köp mark ----------
+  const buyBtn = document.getElementById("buyBtn");
+  let buyPlot = -1;
+  buyBtn.addEventListener("click", () => {
+    if (buyPlot < 0 || !buyable(buyPlot)) return;
+    const price = freeMoney ? 0 : plotPrice();
+    if (price > money) { showStatus(`Inte råd. Området kostar ${fmt(price)}.`, 2500, true); return; }
+    money -= price; own[buyPlot] = 1; buyPlot = -1;
+    recalcU(); updateMoney(); save(); closeInfo(); tick();
+    showStatus("Området är ditt. Nu kan du bygga här.", 3000);
     dirty = true;
   });
 
@@ -2379,7 +2532,11 @@ button { font: inherit; color: inherit; }
     }
     const locked = !inU(t.x, t.y);
     document.getElementById("infoTitle").textContent = title;
-    document.getElementById("infoText").textContent = locked ? text + " Området är låst och kan köpas när staden växer." : text;
+    const q = plotOf(t.x, t.y), canBuy = locked && buyable(q);
+    document.getElementById("infoText").textContent = !locked ? text : canBuy ? "Låst område. Köp det för att kunna bygga här." : "Låst område. Köp först ett område som gränsar hit.";
+    buyPlot = canBuy ? q : -1;
+    buyBtn.hidden = !canBuy;
+    if (canBuy) buyBtn.textContent = freeMoney ? "Ta området gratis" : `Köp området · ${fmt(plotPrice())}`;
     document.getElementById("infoSwatch").style.background = col;
     const chip = document.getElementById("infoChip");
     chip.textContent = locked ? "Låst område" : "Ditt område";
@@ -2391,6 +2548,7 @@ button { font: inherit; color: inherit; }
   function closeInfo() { info.hidden = true; selected = null; dirty = true; }
   document.getElementById("infoClose").addEventListener("click", closeInfo);
   syncTaxUI();
+  nameEl.textContent = cityName;
   tick();
   if (!hwyLinked) { introDone = true; showStatus("Bygg en väg från motorvägens slut för att få inflyttning", 9000); }
 })();
