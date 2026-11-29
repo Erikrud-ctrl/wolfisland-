@@ -3,22 +3,24 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
 <style>
-/* Layout: helskärmskarta i canvas, flytande paneler i hörnen (ett mörkt spelutseende i båda teman) */
+/* Layout: helskärmskarta i canvas, verktyg nere till vänster, kamera nere till höger (ett mörkt spelutseende i båda teman) */
 :root {
   --ground: #16211b;
-  --ground-2: #233328;
-  --panel: rgba(17, 25, 21, 0.82);
+  --panel: rgba(17, 25, 21, 0.84);
   --panel-line: rgba(232, 240, 226, 0.12);
   --ink: #eef3ea;
   --ink-dim: #a7b6a3;
   --accent: #e8b84a;
   --ok: #8cc56a;
+  --bad: #e2705a;
   --lock: #c9a06a;
   --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --body: "Barlow", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --bar: 58px;
   color-scheme: dark;
 }
 html, body { height: 100%; }
+[hidden] { display: none !important; }
 body {
   background: var(--ground);
   color: var(--ink);
@@ -30,8 +32,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
-#map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
-#map:active { cursor: grabbing; }
+#map { display: block; width: 100%; height: 100%; touch-action: none; }
 
 .panel {
   background: var(--panel);
@@ -52,88 +53,94 @@ body {
   gap: 1px;
   pointer-events: none;
 }
-.title h1 {
-  margin: 0;
-  font-family: var(--display);
-  font-weight: 700;
-  font-size: 1.5rem;
-  letter-spacing: 0.02em;
-  line-height: 1.05;
-}
-.title span {
-  font-size: 0.72rem;
-  color: var(--ink-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-}
+.title h1 { margin: 0; font-family: var(--display); font-weight: 700; font-size: 1.5rem; letter-spacing: 0.02em; line-height: 1.05; }
+.title span { font-size: 0.72rem; color: var(--ink-dim); text-transform: uppercase; letter-spacing: 0.09em; }
 
-.tools {
+button { font: inherit; color: inherit; }
+.iconbtn {
+  width: 46px; height: 46px; border: 0; border-radius: 10px; background: transparent;
+  display: grid; place-items: center; cursor: pointer; flex: none;
+}
+.iconbtn:active { background: rgba(255, 255, 255, 0.1); }
+.iconbtn:focus-visible, .pick button:focus-visible, .close:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.iconbtn[aria-pressed="true"] { background: rgba(232, 184, 74, 0.2); color: var(--accent); }
+.iconbtn:disabled { opacity: 0.35; cursor: default; }
+.iconbtn svg { width: 22px; height: 22px; }
+
+.cam {
   position: absolute;
   right: calc(12px + env(safe-area-inset-right, 0px));
   bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 5px;
+  display: flex; flex-direction: column; gap: 4px; padding: 5px;
 }
-.tools button {
-  width: 46px;
-  height: 46px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
+.sep { background: var(--panel-line); flex: none; }
+.cam .sep { height: 1px; margin: 2px 6px; }
+.toolbar .sep { width: 1px; margin: 6px 2px; }
+
+.toolbar {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  display: flex; gap: 4px; padding: 5px;
 }
-.tools button:active { background: rgba(255, 255, 255, 0.1); }
-.tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tools button[aria-pressed="true"] { background: rgba(232, 184, 74, 0.18); color: var(--accent); }
-.tools .sep { height: 1px; background: var(--panel-line); margin: 2px 6px; }
-.tools svg { width: 22px; height: 22px; }
+
+.pick {
+  position: absolute;
+  left: calc(12px + env(safe-area-inset-left, 0px));
+  bottom: calc(12px + var(--bar) + 8px + env(safe-area-inset-bottom, 0px));
+  display: grid; grid-template-columns: repeat(4, auto); gap: 4px; padding: 5px;
+  max-width: calc(100% - 92px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+}
+.pick button {
+  border: 0; background: transparent; border-radius: 10px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 7px 8px 6px; min-width: 0;
+}
+.pick button[aria-pressed="true"] { background: rgba(232, 184, 74, 0.2); color: var(--accent); }
+.pick .lane { width: 36px; height: 12px; border-radius: 3px; position: relative; }
+.pick .lane::after { content: ""; position: absolute; left: 3px; right: 3px; top: 50%; height: 0; border-top: 1.5px dashed rgba(240, 238, 228, 0.8); }
+.pick .lane.gravel::after { border: 0; }
+.pick span { font-size: 0.75rem; font-weight: 600; white-space: nowrap; }
 
 .info {
   position: absolute;
   left: calc(12px + env(safe-area-inset-left, 0px));
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  width: min(320px, calc(100% - 100px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+  bottom: calc(12px + var(--bar) + 8px + env(safe-area-inset-bottom, 0px));
+  width: min(320px, calc(100% - 92px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
   padding: 12px 14px 13px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: flex; flex-direction: column; gap: 6px;
 }
 .info header { display: flex; align-items: center; gap: 10px; }
 .swatch { width: 22px; height: 22px; border-radius: 6px; flex: none; border: 1px solid rgba(255,255,255,0.18); }
 .info h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 1.25rem; line-height: 1.1; flex: 1; min-width: 0; }
-.info .close {
+.close {
   border: 0; background: transparent; color: var(--ink-dim);
   width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; cursor: pointer; margin: -6px -8px -6px 0;
 }
-.info .close:focus-visible { outline: 2px solid var(--accent); }
 .info p { margin: 0; font-size: 0.9rem; line-height: 1.4; color: var(--ink-dim); }
 .meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.chip {
-  font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor;
-}
+.chip { font-size: 0.72rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid currentColor; }
 .chip.ok { color: var(--ok); }
 .chip.lock { color: var(--lock); }
 .coord { font-size: 0.78rem; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
 
-.hint {
+.status {
   position: absolute;
   left: 50%;
   top: 74px;
   transform: translateX(-50%);
+  max-width: calc(100% - 24px);
   padding: 8px 14px;
   font-size: 0.88rem;
-  white-space: nowrap;
-  transition: opacity 0.6s ease;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.4s ease;
   pointer-events: none;
 }
-.hint.gone { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .hint { transition: none; } }
+.status.gone { opacity: 0; }
+.status.bad { color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .status { transition: none; } }
 </style>
 
 <div id="app">
@@ -141,25 +148,16 @@ body {
 
   <div class="title panel">
     <h1>Nystad</h1>
-    <span>Steg 1 · Karta och kamera</span>
+    <span>Steg 2 · Vägar</span>
   </div>
 
-  <div class="hint panel" id="hint">Dra för att flytta · Nyp för att zooma · Tryck på en ruta</div>
+  <div class="status panel" id="status" role="status">Dra för att flytta · Nyp för att zooma · Tryck på en ruta</div>
 
-  <div class="tools panel" role="toolbar" aria-label="Kamera">
-    <button id="zoomIn" type="button" aria-label="Zooma in">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-    </button>
-    <button id="zoomOut" type="button" aria-label="Zooma ut">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
-    </button>
-    <div class="sep"></div>
-    <button id="center" type="button" aria-label="Centrera på staden">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-    </button>
-    <button id="grid" type="button" aria-label="Visa rutnät" aria-pressed="false">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M7.5 5.5l9 5M16.5 5.5l-9 5"/><path d="M3 13l9 5 9-5"/></svg>
-    </button>
+  <div class="pick panel" id="pick" role="group" aria-label="Vägtyp" hidden>
+    <button type="button" data-road="1"><i class="lane gravel" style="background:#a99370"></i><span>Grusväg</span></button>
+    <button type="button" data-road="2"><i class="lane" style="background:#4a4e51;box-shadow:0 0 0 2px #aaa69c"></i><span>Stadsgata</span></button>
+    <button type="button" data-road="3"><i class="lane" style="background:#43474a;box-shadow:0 0 0 2px #b1ada3;height:14px"></i><span>Huvudled</span></button>
+    <button type="button" data-road="4"><i class="lane" style="background:#3b3f42;box-shadow:0 0 0 2px #7b7d7a;height:16px"></i><span>Motorväg</span></button>
   </div>
 
   <section class="info panel" id="info" hidden aria-live="polite">
@@ -176,6 +174,38 @@ body {
       <span class="coord" id="infoCoord"></span>
     </div>
   </section>
+
+  <div class="toolbar panel" role="toolbar" aria-label="Verktyg">
+    <button class="iconbtn" type="button" data-tool="hand" aria-pressed="true" aria-label="Flytta och info">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M6 3l13 7.5-5.6 1.4L10.5 19z"/></svg>
+    </button>
+    <button class="iconbtn" type="button" data-tool="road" aria-pressed="false" aria-label="Bygg väg">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M7 21L10.5 3M17 21L13.5 3"/><path d="M12 6v2M12 11.5v2.5M12 17.5v3"/></svg>
+    </button>
+    <button class="iconbtn" type="button" data-tool="bulldoze" aria-pressed="false" aria-label="Riv väg">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M9 15V8h5l2 4h3v3"/><path d="M11 8V5h2"/><path d="M3 9v8h3"/><path d="M6 13h3"/><rect x="8" y="15" width="12" height="5" rx="2.5"/></svg>
+    </button>
+    <div class="sep"></div>
+    <button class="iconbtn" type="button" id="undo" aria-label="Ångra" disabled>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 13L4 8l5-5"/><path d="M4 8h10a6 6 0 010 12h-3"/></svg>
+    </button>
+  </div>
+
+  <div class="cam panel" role="toolbar" aria-label="Kamera">
+    <button class="iconbtn" id="zoomIn" type="button" aria-label="Zooma in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+    <button class="iconbtn" id="zoomOut" type="button" aria-label="Zooma ut">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg>
+    </button>
+    <div class="sep"></div>
+    <button class="iconbtn" id="center" type="button" aria-label="Centrera på staden">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+    </button>
+    <button class="iconbtn" id="grid" type="button" aria-label="Visa rutnät" aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M7.5 5.5l9 5M16.5 5.5l-9 5"/><path d="M3 13l9 5 9-5"/></svg>
+    </button>
+  </div>
 </div>
 
 <script>
@@ -183,15 +213,15 @@ body {
   "use strict";
 
   // ---------- Grundmått ----------
-  const N = 96;             // hela kartan, rutor per sida
-  const TW = 64, TH = 32;   // isometrisk ruta i världspixlar
+  const N = 96;
+  const TW = 64, TH = 32;
   const HW = TW / 2, HH = TH / 2;
-  const SPR = 2;            // sprites ritas i dubbel upplösning
-  const P = 2;              // marginal i sprite (px) mot glipor
-  const U = { x0: 32, y0: 32, x1: 64, y1: 64 }; // upplåst startområde
-  const PLOT = 32;          // storlek på köpbara områden
+  const SPR = 2, P = 2;
+  const U = { x0: 32, y0: 32, x1: 64, y1: 64 };
+  const PLOT = 32;
   const SEED = 1129;
   const WATER = 0, SAND = 1, GRASS = 2, MEADOW = 3, FOREST = 4;
+  const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // bit 1, 2, 4, 8
 
   // ---------- Brus ----------
   function hash(x, y, s) {
@@ -242,15 +272,13 @@ body {
       isWater[idx(x, y)] = (e < 0.37 || Math.abs(y - ry) < rw) ? 1 : 0;
     }
   }
-  // Vattendjup = avstånd till land
   {
     const dist = new Int16Array(N * N).fill(-1);
     const q = [];
     for (let i = 0; i < N * N; i++) if (!isWater[i]) { dist[i] = 0; q.push(i); }
     for (let h = 0; h < q.length; h++) {
       const i = q[h], x = i % N, y = (i / N) | 0;
-      const nb = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-      for (const [dx, dy] of nb) {
+      for (const [dx, dy] of DIRS) {
         const nx = x + dx, ny = y + dy;
         if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
         const j = idx(nx, ny);
@@ -275,14 +303,13 @@ body {
       shadeI[i] = clamp(Math.floor(((s - 0.3) / 0.4) * 6), 0, 5);
     }
   }
-  // Träd
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const i = idx(x, y), t = type[i];
       const r = mulberry32(i * 7919 + SEED);
       let count = 0, conProb = 0.4;
       if (t === FOREST) {
-        const edge = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+        const edge = DIRS.some(([dx, dy]) => {
           const nx = x + dx, ny = y + dy;
           return nx >= 0 && ny >= 0 && nx < N && ny < N && type[idx(nx, ny)] !== FOREST;
         });
@@ -300,6 +327,44 @@ body {
       trees[i] = list;
     }
   }
+
+  // ---------- Vägar ----------
+  const GRAVEL = 1, STREET = 2, AVENUE = 3, HIGHWAY = 4;
+  const ROAD = {
+    [GRAVEL]:  { name: "Grusväg",   w: 0.40, sw: 0.48, side: "#8a7553", surf: "#a99370",
+                 text: "Billig väg med låg hastighet. Passar landsbygd och industri." },
+    [STREET]:  { name: "Stadsgata", w: 0.48, sw: 0.72, side: "#aaa69c", surf: "#4a4e51",
+                 text: "Vanlig gata med trottoar. Tomter kan anslutas längs gatan." },
+    [AVENUE]:  { name: "Huvudled",  w: 0.62, sw: 0.86, side: "#b1ada3", surf: "#43474a",
+                 text: "Bred väg med fler filer. Tar mer trafik genom staden." },
+    [HIGHWAY]: { name: "Motorväg",  w: 0.78, sw: 0.90, side: "#7b7d7a", surf: "#3b3f42",
+                 text: "Snabb väg utan tomtanslutning. Binder ihop stadens delar." },
+  };
+  const road = new Uint8Array(N * N);
+  const axis = new Uint8Array(N * N);      // broar: 1 = längs x, 2 = längs y
+  const cleared = new Uint8Array(N * N);   // röjd skog
+  const undoStack = [];
+
+  // Sparat läge
+  const SAVE_KEY = "nystad-v1";
+  function save() {
+    try {
+      const c = [];
+      for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ r: Array.from(road).join(""), a: Array.from(axis).join(""), c }));
+    } catch (e) { /* sparning är en bekvämlighet */ }
+  }
+  function load() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (!d || typeof d.r !== "string" || d.r.length !== N * N || d.a.length !== N * N) return;
+      for (let i = 0; i < N * N; i++) { road[i] = +d.r[i] || 0; axis[i] = +d.a[i] || 0; }
+      for (const i of d.c || []) if (i >= 0 && i < N * N) { cleared[i] = 1; trees[i] = null; }
+    } catch (e) { /* ignorera trasig sparning */ }
+  }
+  load();
 
   // ---------- Färger och sprites ----------
   function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -368,7 +433,7 @@ body {
       }
       if (kind === FOREST) {
         for (let k = 0; k < 40; k++) {
-          c.fillStyle = `rgba(${90 + r() * 30},${60 + r() * 20},${30},${0.35})`;
+          c.fillStyle = `rgba(${90 + r() * 30},${60 + r() * 20},30,0.35)`;
           c.fillRect(r() * W, r() * H, 1.5, 1.5);
         }
       }
@@ -391,10 +456,14 @@ body {
   tileSprites[SAND] = [COLORS[SAND].map((col, v) => makeTile(SAND, col, 5000 + v))];
   tileSprites[WATER] = COLORS[WATER].map((col, d) => [0, 1, 2].map(v => makeTile(WATER, col, 6000 + d * 10 + v)));
 
-  const lockSprite = (() => {
+  function overlaySprite(fill) {
     const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P), c = cv.getContext("2d");
-    diamond(c, 1.2); c.fillStyle = "rgba(12,18,16,0.48)"; c.fill(); return cv;
-  })();
+    diamond(c, 1.2); c.fillStyle = fill; c.fill(); return cv;
+  }
+  const lockSprite = overlaySprite("rgba(12,18,16,0.48)");
+  const okSprite = overlaySprite("rgba(140,197,106,0.30)");
+  const badSprite = overlaySprite("rgba(226,112,90,0.50)");
+  const delSprite = overlaySprite("rgba(226,112,90,0.38)");
   const gridSprite = (() => {
     const cv = newCanvas(TW * SPR + 2 * P, TH * SPR + 2 * P), c = cv.getContext("2d");
     diamond(c, -0.5); c.strokeStyle = "rgba(255,255,255,0.22)"; c.lineWidth = 1.5; c.stroke(); return cv;
@@ -470,7 +539,7 @@ body {
   let vw = 0, vh = 0, dpr = 1, bg = null;
   const START = { x: 0, y: 48 * TH };
   const cam = { x: START.x, y: START.y, z: 1 };
-  let target = null;          // mjuk kameraförflyttning
+  let target = null;
   let dirty = true, showGrid = false, selected = null;
   const Z_MIN = 0.15, Z_MAX = 2.6;
 
@@ -484,7 +553,8 @@ body {
   }
   resize();
   new ResizeObserver(resize).observe(app);
-  cam.z = clamp((vw / (32 * TW)) * 1.6, 0.45, 1.2);
+  const homeZoom = () => clamp((vw / (32 * TW)) * 1.6, 0.45, 1.2);
+  cam.z = homeZoom();
 
   function clampCam() {
     cam.x = clamp(cam.x, -N * HW, N * HW);
@@ -495,6 +565,31 @@ body {
   function worldToTile(wx, wy) {
     const a = wx / HW, b = wy / HH;
     return { x: Math.floor((a + b) / 2), y: Math.floor((b - a) / 2) };
+  }
+  function tileAtScreen(px, py, clampToMap) {
+    const w = screenToWorld(px, py);
+    const t = worldToTile(w.x, w.y);
+    if (clampToMap) { t.x = clamp(t.x, 0, N - 1); t.y = clamp(t.y, 0, N - 1); }
+    return t;
+  }
+
+  // ---------- Förhandsvisning av bygge ----------
+  let preview = null;      // Map: index -> vägtyp (0 = rivs)
+  let previewAxis = null;  // Map: index -> broriktning
+  let previewTint = null;  // Map: index -> "ok" | "bad" | "del"
+  const roadAt = i => (preview && preview.has(i)) ? preview.get(i) : road[i];
+  const axisAt = i => (previewAxis && previewAxis.has(i)) ? previewAxis.get(i) : axis[i];
+  const axisFits = (ax, d) => ax === 0 || (ax === 1 ? (d === 0 || d === 2) : (d === 1 || d === 3));
+  function connMask(x, y) {
+    const i = idx(x, y);
+    let m = 0;
+    for (let d = 0; d < 4; d++) {
+      const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
+      if (nx < 0 || ny < 0 || nx >= N || ny >= N) continue;
+      const j = idx(nx, ny);
+      if (roadAt(j) && axisFits(axisAt(i), d) && axisFits(axisAt(j), d)) m |= 1 << d;
+    }
+    return m;
   }
 
   // ---------- Ritning ----------
@@ -519,6 +614,104 @@ body {
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
   }
 
+  // Väg i rutans lokala koordinater (u längs x, v längs y, 0..1)
+  let RS = { sx: 0, sy: 0, z: 1 };
+  const px = (u, v) => RS.sx + (u - v) * HW * RS.z;
+  const py = (u, v) => RS.sy + (u + v) * HH * RS.z;
+  function quad(u0, u1, v0, v1, down) {
+    const o = down || 0;
+    ctx.moveTo(px(u0, v0), py(u0, v0) + o);
+    ctx.lineTo(px(u1, v0), py(u1, v0) + o);
+    ctx.lineTo(px(u1, v1), py(u1, v1) + o);
+    ctx.lineTo(px(u0, v1), py(u0, v1) + o);
+    ctx.closePath();
+  }
+  function band(w, m) {
+    const a = 0.5 - w / 2, b = 0.5 + w / 2;
+    ctx.beginPath();
+    quad(a, b, a, b);
+    if (m & 1) quad(0.5, 1, a, b);
+    if (m & 4) quad(0, 0.5, a, b);
+    if (m & 2) quad(a, b, 0.5, 1);
+    if (m & 8) quad(a, b, 0, 0.5);
+  }
+  const DASH = Math.hypot(HW, HH) / 8;
+  function lines(m, w, off, style, width, dashed) {
+    const a = 0.5 - w / 2, b = 0.5 + w / 2;
+    const junction = (m & 5) && (m & 10);
+    ctx.strokeStyle = style;
+    ctx.lineWidth = Math.max(0.6, width * RS.z);
+    ctx.setLineDash(dashed ? [DASH * RS.z, DASH * RS.z] : []);
+    ctx.beginPath();
+    for (const o of off) {
+      if (m & 5) {
+        const segs = junction ? [(m & 4) && [0, a], (m & 1) && [b, 1]] : [[(m & 4) ? 0 : 0.5, (m & 1) ? 1 : 0.5]];
+        for (const s of segs) if (s && s[0] !== s[1]) { ctx.moveTo(px(s[0], 0.5 + o), py(s[0], 0.5 + o)); ctx.lineTo(px(s[1], 0.5 + o), py(s[1], 0.5 + o)); }
+      }
+      if (m & 10) {
+        const segs = junction ? [(m & 8) && [0, a], (m & 2) && [b, 1]] : [[(m & 8) ? 0 : 0.5, (m & 2) ? 1 : 0.5]];
+        for (const s of segs) if (s && s[0] !== s[1]) { ctx.moveTo(px(0.5 + o, s[0]), py(0.5 + o, s[0])); ctx.lineTo(px(0.5 + o, s[1]), py(0.5 + o, s[1])); }
+      }
+    }
+    ctx.stroke();
+  }
+
+  function drawRoad(x, y, i, rt, sx, sy, z) {
+    RS.sx = sx; RS.sy = sy; RS.z = z;
+    const R = ROAD[rt];
+    let m = connMask(x, y);
+    const bridge = type[i] === WATER;
+    if (bridge) {
+      const ax = axisAt(i) || 1;
+      m |= ax === 1 ? 5 : 10;
+      const dw = Math.max(R.sw, R.w + 0.14) + 0.04;
+      const a = 0.5 - dw / 2, b = 0.5 + dw / 2;
+      // skugga på vattnet
+      ctx.fillStyle = "rgba(4,28,42,0.32)";
+      ctx.beginPath(); ax === 1 ? quad(0, 1, a, b, 9 * z) : quad(a, b, 0, 1, 9 * z); ctx.fill();
+      // brobanans sida
+      ctx.fillStyle = "#5d5a54";
+      ctx.beginPath();
+      if (ax === 1) { ctx.moveTo(px(0, b), py(0, b)); ctx.lineTo(px(1, b), py(1, b)); ctx.lineTo(px(1, b), py(1, b) + 4 * z); ctx.lineTo(px(0, b), py(0, b) + 4 * z); }
+      else { ctx.moveTo(px(b, 0), py(b, 0)); ctx.lineTo(px(b, 1), py(b, 1)); ctx.lineTo(px(b, 1), py(b, 1) + 4 * z); ctx.lineTo(px(b, 0), py(b, 0) + 4 * z); }
+      ctx.closePath(); ctx.fill();
+      // brobana
+      ctx.fillStyle = "#c5c1b6";
+      ctx.beginPath(); ax === 1 ? quad(0, 1, a, b) : quad(a, b, 0, 1); ctx.fill();
+    }
+    // kant / trottoar
+    ctx.fillStyle = R.side; band(R.sw, m); ctx.fill();
+    // körbana
+    ctx.fillStyle = R.surf; band(R.w, m); ctx.fill();
+    if (z < 0.35) return;
+    const w = R.w;
+    if (rt === GRAVEL) {
+      lines(m, w, [-0.08, 0.08], "rgba(110,88,58,0.45)", 1.4, false);
+    } else if (rt === STREET) {
+      lines(m, w, [0], "rgba(235,235,225,0.65)", 1, true);
+    } else if (rt === AVENUE) {
+      lines(m, w, [-0.014, 0.014], "#d9b950", 0.9, false);
+      lines(m, w, [-w / 4, w / 4], "rgba(235,235,225,0.6)", 0.9, true);
+    } else {
+      lines(m, w, [0], "#c8c6bd", 2.2, false);
+      lines(m, w, [-w / 4, w / 4], "rgba(240,240,232,0.7)", 0.9, true);
+      lines(m, w, [-(w / 2 - 0.04), w / 2 - 0.04], "rgba(240,240,232,0.55)", 0.8, false);
+    }
+    if (bridge) {
+      const ax = axisAt(i) || 1;
+      const dw = Math.max(R.sw, R.w + 0.14) + 0.04;
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "#ece8dd"; ctx.lineWidth = Math.max(0.7, 1.3 * z);
+      ctx.beginPath();
+      for (const o of [-dw / 2, dw / 2]) {
+        if (ax === 1) { ctx.moveTo(px(0, 0.5 + o), py(0, 0.5 + o)); ctx.lineTo(px(1, 0.5 + o), py(1, 0.5 + o)); }
+        else { ctx.moveTo(px(0.5 + o, 0), py(0.5 + o, 0)); ctx.lineTo(px(0.5 + o, 1), py(0.5 + o, 1)); }
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
   let waterVisible = 0;
   function render(time) {
     const z = cam.z, cx = vw / 2, cy = vh / 2;
@@ -529,7 +722,7 @@ body {
     const sparkle = z > 0.7;
     waterVisible = 0;
 
-    // Mark
+    // Mark och vägar
     for (let s = 0; s < 2 * N - 1; s++) {
       const xa = Math.max(0, s - N + 1), xb = Math.min(s, N - 1);
       for (let x = xa; x <= xb; x++) {
@@ -540,9 +733,10 @@ body {
         const i = idx(x, y);
         drawTileSprite(groundSprite(i), sx, sy, z);
         const water = type[i] === WATER;
+        const rt = roadAt(i);
         if (water) {
           waterVisible++;
-          if (sparkle) {
+          if (sparkle && !rt) {
             const ph = hash(x, y, SEED + 5);
             if (ph < 0.35) {
               const a = Math.pow(Math.max(0, Math.sin(time * 0.0016 + ph * 60)), 6) * 0.55;
@@ -553,8 +747,6 @@ body {
             }
           }
         }
-        const locked = !inU(x, y);
-        // Kartans kant (jordlager)
         if (x === N - 1 || y === N - 1) {
           if (x === N - 1) {
             ctx.fillStyle = water ? "#1c4a5f" : "#4a3a29";
@@ -565,7 +757,10 @@ body {
             ctx.beginPath(); ctx.moveTo(sx - HW * z, sy + HH * z); ctx.lineTo(sx, sy + TH * z); ctx.lineTo(sx, sy + TH * z + slab); ctx.lineTo(sx - HW * z, sy + HH * z + slab); ctx.closePath(); ctx.fill();
           }
         }
-        if (locked) drawTileSprite(lockSprite, sx, sy, z);
+        if (rt) drawRoad(x, y, i, rt, sx, sy, z);
+        const tint = previewTint && previewTint.get(i);
+        if (tint) drawTileSprite(tint === "ok" ? okSprite : tint === "bad" ? badSprite : delSprite, sx, sy, z);
+        if (!inU(x, y)) drawTileSprite(lockSprite, sx, sy, z);
         else if (showGrid) drawTileSprite(gridSprite, sx, sy, z);
       }
     }
@@ -593,8 +788,9 @@ body {
       const xa = Math.max(0, s - N + 1), xb = Math.min(s, N - 1);
       for (let x = xa; x <= xb; x++) {
         const y = s - x;
-        const list = trees[idx(x, y)];
-        if (!list) continue;
+        const i = idx(x, y);
+        const list = trees[i];
+        if (!list || roadAt(i)) continue;
         const sx = ((x - y) * HW - cam.x) * z + cx;
         const sy = ((x + y) * HH - cam.y) * z + cy;
         if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - 60 * z > vh || sy + TH * z < 0) continue;
@@ -611,7 +807,6 @@ body {
       }
     }
 
-    // Vald ruta
     if (selected) {
       const sx = ((selected.x - selected.y) * HW - cam.x) * z + cx;
       const sy = ((selected.x + selected.y) * HH - cam.y) * z + cy;
@@ -625,6 +820,7 @@ body {
   let lastDraw = 0, lastT = 0;
   const vel = { x: 0, y: 0 };
   let coasting = false;
+  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   function frame(t) {
     const dt = Math.min(48, t - (lastT || t)); lastT = t;
     if (coasting) {
@@ -644,16 +840,159 @@ body {
     if (dirty || (animate && t - lastDraw > 60)) { render(t); lastDraw = t; dirty = false; }
     requestAnimationFrame(frame);
   }
-  const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   requestAnimationFrame(frame);
+
+  // ---------- Statusrad ----------
+  const statusEl = document.getElementById("status");
+  let statusTimer = 0, introDone = false;
+  function showStatus(text, ms, bad) {
+    clearTimeout(statusTimer);
+    statusEl.textContent = text;
+    statusEl.classList.toggle("bad", !!bad);
+    statusEl.hidden = false;
+    statusEl.classList.remove("gone");
+    if (ms) statusTimer = setTimeout(hideStatus, ms);
+  }
+  function hideStatus() {
+    statusEl.classList.add("gone");
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { statusEl.hidden = true; }, 450);
+  }
+  function endIntro() { if (!introDone) { introDone = true; hideStatus(); } }
+  statusTimer = setTimeout(endIntro, 7000);
+
+  // ---------- Verktyg ----------
+  let tool = "hand";
+  let roadType = STREET;
+  const pick = document.getElementById("pick");
+  const undoBtn = document.getElementById("undo");
+  const toolBtns = [...document.querySelectorAll("[data-tool]")];
+  const pickBtns = [...pick.querySelectorAll("[data-road]")];
+  function setTool(t) {
+    tool = t;
+    for (const b of toolBtns) b.setAttribute("aria-pressed", String(b.dataset.tool === t));
+    pick.hidden = t !== "road";
+    canvas.style.cursor = t === "hand" ? "grab" : "crosshair";
+    if (t !== "hand") closeInfo();
+    introDone = true;
+    if (t === "road") showStatus(`${ROAD[roadType].name} · Dra för att bygga · Två fingrar flyttar kartan`, 3500);
+    else if (t === "bulldoze") showStatus("Dra över vägar för att riva · Två fingrar flyttar kartan", 3500);
+    else hideStatus();
+  }
+  for (const b of toolBtns) b.addEventListener("click", () => setTool(b.dataset.tool));
+  function setRoadType(rt) {
+    roadType = rt;
+    for (const b of pickBtns) b.setAttribute("aria-pressed", String(+b.dataset.road === rt));
+  }
+  for (const b of pickBtns) b.addEventListener("click", () => { setRoadType(+b.dataset.road); showStatus(`${ROAD[roadType].name} · Dra för att bygga`, 2000); });
+  setRoadType(STREET);
+
+  // L-formad sträcka: längsta riktningen först
+  function lPath(a, b) {
+    const out = [];
+    const dx = b.x - a.x, dy = b.y - a.y;
+    if (Math.abs(dx) >= Math.abs(dy)) {
+      const st = Math.sign(dx);
+      for (let x = a.x; x !== b.x; x += st) out.push({ x, y: a.y, ax: 1 });
+      if (dy === 0) out.push({ x: b.x, y: a.y, ax: dx === 0 ? 0 : 1 });
+      else {
+        out.push({ x: b.x, y: a.y, ax: 3 });
+        const sy = Math.sign(dy);
+        for (let y = a.y + sy; ; y += sy) { out.push({ x: b.x, y, ax: 2 }); if (y === b.y) break; }
+      }
+    } else {
+      const st = Math.sign(dy);
+      for (let y = a.y; y !== b.y; y += st) out.push({ x: a.x, y, ax: 2 });
+      if (dx === 0) out.push({ x: a.x, y: b.y, ax: 2 });
+      else {
+        out.push({ x: a.x, y: b.y, ax: 3 });
+        const sx = Math.sign(dx);
+        for (let x = a.x + sx; ; x += sx) { out.push({ x, y: b.y, ax: 1 }); if (x === b.x) break; }
+      }
+    }
+    return out;
+  }
+
+  let drag = null, plan = null;
+  function computePlan() {
+    const path = lPath(drag.a, drag.b);
+    preview = new Map(); previewAxis = new Map(); previewTint = new Map();
+    const p = { tiles: [], error: null, bridges: 0, count: 0 };
+    if (tool === "road") {
+      for (const s of path) {
+        const i = idx(s.x, s.y);
+        let err = null;
+        if (!inU(s.x, s.y)) err = "Låst område. Bygg inom ditt område.";
+        else if (type[i] === WATER) {
+          if (s.ax === 0 || s.ax === 3) err = "Broar måste vara raka. Dra över vattnet.";
+          else if (road[i] && axis[i] && axis[i] !== s.ax) err = "Två broar kan inte korsa varandra.";
+        }
+        if (err) { p.error = p.error || err; previewTint.set(i, "bad"); continue; }
+        p.tiles.push({ i, ax: type[i] === WATER ? s.ax : 0 });
+        previewTint.set(i, "ok");
+      }
+      if (!p.error) {
+        for (const t of p.tiles) {
+          preview.set(t.i, roadType);
+          if (t.ax) { previewAxis.set(t.i, t.ax); p.bridges++; }
+        }
+      }
+      p.count = p.tiles.length;
+      if (p.error) showStatus(p.error, 0, true);
+      else showStatus(`${ROAD[roadType].name} · ${p.count} ${p.count === 1 ? "ruta" : "rutor"}${p.bridges ? ` · bro ${p.bridges}` : ""}`);
+    } else {
+      for (const s of path) {
+        const i = idx(s.x, s.y);
+        if (road[i] && inU(s.x, s.y)) { p.tiles.push({ i }); preview.set(i, 0); previewTint.set(i, "del"); }
+      }
+      p.count = p.tiles.length;
+      if (p.count) showStatus(`Riv · ${p.count} ${p.count === 1 ? "vägruta" : "vägrutor"}`, 0, true);
+      else showStatus("Ingen väg att riva här");
+    }
+    plan = p;
+    dirty = true;
+  }
+  function clearPlan() { preview = previewAxis = previewTint = null; plan = null; drag = null; dirty = true; }
+  function commitPlan() {
+    const p = plan;
+    const kind = tool;
+    clearPlan();
+    if (!p) return;
+    if (kind === "road" && p.error) { showStatus(p.error, 2200, true); return; }
+    if (!p.count) { hideStatus(); return; }
+    const changes = [];
+    for (const t of p.tiles) {
+      const i = t.i;
+      changes.push({ i, road: road[i], axis: axis[i], trees: trees[i], cleared: cleared[i] });
+      if (kind === "road") {
+        road[i] = roadType;
+        axis[i] = t.ax || 0;
+        if (trees[i]) { trees[i] = null; cleared[i] = 1; }
+      } else { road[i] = 0; axis[i] = 0; }
+    }
+    undoStack.push(changes);
+    if (undoStack.length > 30) undoStack.shift();
+    undoBtn.disabled = false;
+    save();
+    showStatus(kind === "road" ? `Byggt: ${p.count} ${p.count === 1 ? "ruta" : "rutor"} ${ROAD[roadType].name.toLowerCase()}` : `Rivet: ${p.count} ${p.count === 1 ? "vägruta" : "vägrutor"}`, 1600);
+    dirty = true;
+  }
+  undoBtn.addEventListener("click", () => {
+    const changes = undoStack.pop();
+    if (!changes) return;
+    for (let k = changes.length - 1; k >= 0; k--) {
+      const c = changes[k];
+      road[c.i] = c.road; axis[c.i] = c.axis; trees[c.i] = c.trees; cleared[c.i] = c.cleared;
+    }
+    undoBtn.disabled = undoStack.length === 0;
+    save();
+    showStatus("Ångrat", 1200);
+    dirty = true;
+  });
 
   // ---------- Touch och mus ----------
   const pointers = new Map();
-  let pinch = null, tap = null, samples = [];
-  const hint = document.getElementById("hint");
-  let hinted = false;
-  function hideHint() { if (!hinted) { hinted = true; hint.classList.add("gone"); setTimeout(() => { hint.hidden = true; }, 700); } }
-  setTimeout(hideHint, 7000);
+  let mode = null, pinch = null, tap = null, samples = [];
 
   function local(e) { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
   function startPinch() {
@@ -662,50 +1001,75 @@ body {
     pinch = { d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, z0: cam.z, w0: screenToWorld(mid.x, mid.y) };
   }
 
+  canvas.addEventListener("contextmenu", e => e.preventDefault());
   canvas.addEventListener("pointerdown", e => {
     canvas.setPointerCapture(e.pointerId);
     const p = local(e);
     pointers.set(e.pointerId, p);
     coasting = false; target = null;
-    if (pointers.size === 1) { tap = { x: p.x, y: p.y, t: performance.now(), moved: false }; samples = [{ x: p.x, y: p.y, t: performance.now() }]; }
-    if (pointers.size === 2) { startPinch(); if (tap) tap.moved = true; }
+    if (pointers.size === 1) {
+      tap = { x: p.x, y: p.y, t: performance.now(), moved: false };
+      samples = [{ x: p.x, y: p.y, t: performance.now() }];
+      const mousePan = e.pointerType === "mouse" && e.button !== 0;
+      if (tool === "hand" || mousePan) mode = "pan";
+      else {
+        mode = "build";
+        const t = tileAtScreen(p.x, p.y, true);
+        drag = { a: t, b: t };
+        computePlan();
+      }
+    } else if (pointers.size === 2) {
+      if (mode === "build") { clearPlan(); hideStatus(); }
+      mode = "pinch";
+      startPinch();
+      if (tap) tap.moved = true;
+    }
   });
   canvas.addEventListener("pointermove", e => {
     const prev = pointers.get(e.pointerId);
     if (!prev) return;
     const p = local(e);
-    if (pointers.size === 1) {
+    pointers.set(e.pointerId, p);
+    if (mode === "pan" && pointers.size === 1) {
       cam.x -= (p.x - prev.x) / cam.z; cam.y -= (p.y - prev.y) / cam.z;
-      if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; hideHint(); }
+      if (tap && Math.hypot(p.x - tap.x, p.y - tap.y) > 8) { tap.moved = true; endIntro(); }
       const now = performance.now();
       samples.push({ x: p.x, y: p.y, t: now });
       while (samples.length > 2 && now - samples[0].t > 90) samples.shift();
-      pointers.set(e.pointerId, p);
-    } else if (pointers.size >= 2 && pinch) {
-      pointers.set(e.pointerId, p);
+      clampCam(); dirty = true;
+    } else if (mode === "build" && drag) {
+      const t = tileAtScreen(p.x, p.y, true);
+      if (t.x !== drag.b.x || t.y !== drag.b.y) { drag.b = t; computePlan(); }
+    } else if (mode === "pinch" && pointers.size >= 2 && pinch) {
       const [a, b] = [...pointers.values()];
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
       const d = Math.hypot(a.x - b.x, a.y - b.y);
       cam.z = clamp(pinch.z0 * d / pinch.d0, Z_MIN, Z_MAX);
       cam.x = pinch.w0.x - (mid.x - vw / 2) / cam.z;
       cam.y = pinch.w0.y - (mid.y - vh / 2) / cam.z;
-      hideHint();
+      endIntro();
+      clampCam(); dirty = true;
     }
-    clampCam(); dirty = true;
   });
   function endPointer(e) {
     if (!pointers.has(e.pointerId)) return;
     pointers.delete(e.pointerId);
-    if (pointers.size === 1) { pinch = null; samples = []; }
-    if (pointers.size === 0) {
-      pinch = null;
-      if (tap && !tap.moved && performance.now() - tap.t < 450 && e.type === "pointerup") selectAt(tap.x, tap.y);
+    if (mode === "pinch" && pointers.size === 1) {
+      pinch = null; samples = [];
+      mode = tool === "hand" ? "pan" : "none";
+      return;
+    }
+    if (pointers.size > 0) return;
+    if (mode === "build") {
+      if (e.type === "pointerup") commitPlan(); else { clearPlan(); hideStatus(); }
+    } else if (mode === "pan") {
+      if (tap && !tap.moved && performance.now() - tap.t < 450 && e.type === "pointerup" && tool === "hand") selectAt(tap.x, tap.y);
       else if (samples.length >= 2) {
         const a = samples[0], b = samples[samples.length - 1], dt = b.t - a.t;
         if (dt > 0 && performance.now() - b.t < 80) { vel.x = (b.x - a.x) / dt; vel.y = (b.y - a.y) / dt; coasting = Math.hypot(vel.x, vel.y) > 0.15 && !reduceMotion; }
       }
-      tap = null; samples = [];
     }
+    mode = null; pinch = null; tap = null; samples = [];
   }
   canvas.addEventListener("pointerup", endPointer);
   canvas.addEventListener("pointercancel", endPointer);
@@ -715,17 +1079,15 @@ body {
     const w = screenToWorld(p.x, p.y);
     cam.z = clamp(cam.z * Math.exp(-e.deltaY * 0.0015), Z_MIN, Z_MAX);
     cam.x = w.x - (p.x - vw / 2) / cam.z; cam.y = w.y - (p.y - vh / 2) / cam.z;
-    target = null; clampCam(); dirty = true; hideHint();
+    target = null; clampCam(); dirty = true; endIntro();
   }, { passive: false });
   document.addEventListener("gesturestart", e => e.preventDefault());
 
-  // ---------- Knappar ----------
+  // ---------- Kameraknappar ----------
   function zoomBy(f) { const base = target || cam; target = { x: base.x, y: base.y, z: clamp(base.z * f, Z_MIN, Z_MAX) }; }
   document.getElementById("zoomIn").addEventListener("click", () => zoomBy(1.5));
   document.getElementById("zoomOut").addEventListener("click", () => zoomBy(1 / 1.5));
-  document.getElementById("center").addEventListener("click", () => {
-    target = { x: START.x, y: START.y, z: clamp((vw / (32 * TW)) * 1.6, 0.45, 1.2) };
-  });
+  document.getElementById("center").addEventListener("click", () => { target = { x: START.x, y: START.y, z: homeZoom() }; });
   const gridBtn = document.getElementById("grid");
   gridBtn.addEventListener("click", () => {
     showGrid = !showGrid;
@@ -737,22 +1099,26 @@ body {
   // ---------- Info om ruta ----------
   const info = document.getElementById("info");
   const INFO = {
-    [GRASS]: ["Gräsmark", "Plan mark. Här kommer du kunna bygga vägar och zoner."],
+    [GRASS]: ["Gräsmark", "Plan mark. Här kommer du kunna bygga zoner."],
     [MEADOW]: ["Äng", "Torrare mark med blommor. Går bra att bygga på."],
-    [FOREST]: ["Skog", "Träden måste röjas innan du bygger. Skog nära bostäder ger trivsel."],
+    [FOREST]: ["Skog", "Skogen röjs när du bygger här. Skog nära bostäder ger trivsel."],
     [SAND]: ["Strand", "Sandig mark längs vattnet. Bra läge för parker och bostäder."],
   };
-  function selectAt(px, py) {
-    const w = screenToWorld(px, py);
-    const t = worldToTile(w.x, w.y);
+  function selectAt(qx, qy) {
+    const t = tileAtScreen(qx, qy, false);
     if (t.x < 0 || t.y < 0 || t.x >= N || t.y >= N) { closeInfo(); return; }
     selected = t; dirty = true;
     const i = idx(t.x, t.y), ty = type[i];
     let title, text, col;
-    if (ty === WATER) {
+    if (road[i]) {
+      const R = ROAD[road[i]];
+      title = ty === WATER ? `${R.name}, bro` : R.name;
+      text = R.text;
+      col = R.surf;
+    } else if (ty === WATER) {
       const shallow = depth[i] <= 2;
       title = shallow ? "Grunt vatten" : "Djupt vatten";
-      text = shallow ? "Nära land. Här kan vattenpumpar placeras senare." : "Går inte att bygga på.";
+      text = shallow ? "Nära land. Här kan vattenpumpar placeras senare." : "Här går det bara att bygga broar.";
       col = COLORS[WATER][depth[i] - 1];
     } else {
       [title, text] = INFO[ty];
@@ -767,7 +1133,7 @@ body {
     chip.className = "chip " + (locked ? "lock" : "ok");
     document.getElementById("infoCoord").textContent = `Ruta ${t.x}, ${t.y}`;
     info.hidden = false;
-    hideHint();
+    endIntro();
   }
   function closeInfo() { info.hidden = true; selected = null; dirty = true; }
   document.getElementById("infoClose").addEventListener("click", closeInfo);
