@@ -1726,3 +1726,71 @@ input[type='time'].text-input {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
+
+/* ---------- Skisser i egna pass ---------- */
+
+.thumb {
+  display: block;
+  flex: none;
+  width: 76px;
+  height: 58px;
+  border-radius: 10px;
+  background: #2e9457;
+}
+
+.moment-top {
+  display: flex;
+  align-items: stretch;
+}
+
+.moment-top .moment-main {
+  flex: 1;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-right: 6px;
+}
+
+.moment-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.moment-text b,
+.moment-text span {
+  overflow-wrap: anywhere;
+}
+
+.moment-swap {
+  flex: none;
+  align-self: center;
+  min-width: 56px;
+  min-height: 44px;
+  margin-right: 12px;
+  padding: 0 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--green);
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.moment-main .moment-text {
+  color: var(--text);
+  font-size: 1rem;
+}
+
+/* Långa övningsnamn ska brytas inom kortet, helst vid stavelsegräns. */
+.moment-text b,
+.moment-row .slot-main b {
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.moment-row .slot-main {
+  min-width: 0;
+}

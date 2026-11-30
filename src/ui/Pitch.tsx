@@ -302,3 +302,39 @@ export function Pitch({ scene, autoPlay = true }: { scene: Scene; autoPlay?: boo
     </div>
   )
 }
+
+/** Liten stillbild av en övning: uppställningen och bollens väg, utan animation. */
+export function PitchThumb({ scene }: { scene: Scene }) {
+  const tl = useMemo(() => timeline(scene), [scene])
+  // Större spelare än i den stora skissen, så att uppställningen går att läsa i litet format.
+  const r = Math.min(2.6, Math.max(0.55, Math.max(scene.w, scene.h * 1.2) / 40)) * 1.9
+  const pad = r * 1.6
+  const sw = r * 0.22
+  const order = (it: Item) => (it.kind === 'goal' ? 0 : it.kind === 'cone' ? 1 : it.kind === 'player' ? 2 : 3)
+  const items = [...scene.items].sort((a, b) => order(a) - order(b))
+  return (
+    <svg className="thumb" viewBox={`${-pad} ${-pad} ${scene.w + pad * 2} ${scene.h + pad * 2}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+      <rect x={-pad} y={-pad} width={scene.w + pad * 2} height={scene.h + pad * 2} fill="#2e9457" />
+      {scene.surface === 'pitch' && <rect x={0} y={0} width={scene.w} height={scene.h} fill="none" stroke="rgba(255,255,255,.9)" strokeWidth={sw} />}
+      {scene.zones.map((z, i) =>
+        z.w < 0.1 ? (
+          <line key={i} x1={z.x} y1={z.y} x2={z.x} y2={z.y + z.h} stroke="rgba(255,255,255,.8)" strokeWidth={sw} />
+        ) : (
+          <rect key={i} x={z.x} y={z.y} width={z.w} height={z.h} fill={z.tone === 'tint' ? 'rgba(255,255,255,.16)' : 'none'} stroke="rgba(255,255,255,.75)" strokeWidth={sw * 0.8} />
+        ),
+      )}
+      {tl.steps.flatMap((st, i) =>
+        st.moves
+          .filter((m) => !m.hidden && m.kind !== 'run')
+          .map((m, j) => (
+            <line key={`${i}-${j}`} x1={m.from.x} y1={m.from.y} x2={m.to.x} y2={m.to.y} stroke={m.kind === 'shot' ? '#ffe45c' : 'rgba(255,255,255,.85)'} strokeWidth={sw * 1.2} strokeLinecap="round" />
+          )),
+      )}
+      {items.map((it) => (
+        <g key={it.id} transform={`translate(${it.x} ${it.y})`}>
+          <ItemShape it={it} r={r} />
+        </g>
+      ))}
+    </svg>
+  )
+}
