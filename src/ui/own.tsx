@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { activeDrills, findDrill } from '../domain/bank'
 import { buildSetup } from '../domain/build'
 import { FORMATS } from '../domain/formats'
-import { DEFAULT_MINUTES, buildOwnSession, momentIssue, ownTotal, slotFor, type OwnMoment, type OwnPass } from '../domain/own'
+import { DEFAULT_MINUTES, buildOwnSession, momentIssue, ownFromBlock, ownTotal, slotFor, type OwnDraft, type OwnMoment, type OwnPass } from '../domain/own'
 import { SLOT_LABEL, ageFits, type BuiltSlot } from '../domain/planner'
 import { THEME_BY_ID, themesFor } from '../domain/themes'
 import type { DrillDef, Phase, SessionCtx, ThemeId } from '../domain/types'
@@ -143,13 +143,14 @@ function Picker({ store, ctx, initialPhase, onPick, onClose }: { store: Store; c
 
 // ---------- Bygg och redigera ----------
 
-export function OwnEditor({ store, id }: { store: Store; id?: string }) {
+/** `draft` är ett förifyllt utkast (t.ex. kopierat från ett blockpass) och `backTo` vart tillbaka-knappen leder då. */
+export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: string; draft?: OwnDraft; backTo?: string }) {
   const team = store.state.team as TeamCfg
   const existing = id ? store.state.own.find((o) => o.id === id) : undefined
   const base = store.state.last ?? defaultInput(team)
-  const [name, setName] = useState(existing?.name ?? '')
-  const [minutes, setMinutes] = useState(existing?.minutes ?? FORMATS[team.format].defaultMinutes)
-  const [moments, setMoments] = useState<OwnMoment[]>(existing?.moments ?? [])
+  const [name, setName] = useState(existing?.name ?? draft?.name ?? '')
+  const [minutes, setMinutes] = useState(existing?.minutes ?? draft?.minutes ?? FORMATS[team.format].defaultMinutes)
+  const [moments, setMoments] = useState<OwnMoment[]>(existing?.moments ?? draft?.moments ?? [])
   const [players, setPlayers] = useState(base.players)
   const [picker, setPicker] = useState<null | { replace?: string }>(null)
   const [tried, setTried] = useState(false)
@@ -220,7 +221,7 @@ export function OwnEditor({ store, id }: { store: Store; id?: string }) {
 
   return (
     <>
-      <TopBar title={existing ? 'Redigera pass' : 'Bygg eget pass'} sub="Välj moment, övningar och tid" backTo={existing ? `eget/${existing.id}` : ''} />
+      <TopBar title={existing ? 'Redigera pass' : 'Bygg eget pass'} sub={draft && !existing ? 'Kopierat från ett blockpass – ändra fritt' : 'Välj moment, övningar och tid'} backTo={existing ? `eget/${existing.id}` : (backTo ?? '')} />
       <main className="has-footer">
         {tried && errors.length > 0 && (
           <div className="warn" role="alert">
@@ -314,6 +315,19 @@ export function OwnEditor({ store, id }: { store: Store; id?: string }) {
       </footer>
     </>
   )
+}
+
+/** Bygg ett eget pass med ett blockpass som utgångspunkt. */
+export function OwnFromBlock({ store, blockId, index }: { store: Store; blockId: string; index: number }) {
+  const team = store.state.team as TeamCfg
+  const block = store.state.blocks.find((b) => b.id === blockId)
+  const stored = block?.sessions[index]
+  const draft = useMemo(
+    () => (block && stored ? ownFromBlock(`${THEME_BY_ID[block.theme].name} – pass ${index + 1}`, stored.plan, stored.session, FORMATS[team.format].defaultMinutes) : undefined),
+    [block, stored, index, team.format],
+  )
+  if (!block || !draft) return null
+  return <OwnEditor store={store} draft={draft} backTo={stored?.session ? `block/${blockId}/${index}` : `block/${blockId}`} />
 }
 
 // ---------- Översikt över ett eget pass ----------

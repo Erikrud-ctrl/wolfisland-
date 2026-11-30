@@ -51,6 +51,8 @@ export interface StoredOwn extends OwnPass {
 /** Ett pass som är planerat på ett datum, med det antal spelare som förväntas. */
 export interface Planned extends PlannedBase {
   input: LastInput
+  /** Kort anteckning till passet, t.ex. vad som ska tas med. Saknas i äldre sparad data. */
+  note?: string
 }
 
 export interface LastInput {
@@ -160,7 +162,7 @@ export interface Store {
   setOwnSession: (id: string, session: Session, input: LastInput) => void
   finishOwn: (id: string, review: Review) => void
   addPlanned: (plan: Planned) => void
-  updatePlanned: (id: string, patch: Partial<Pick<Planned, 'date' | 'time' | 'input'>>) => void
+  updatePlanned: (id: string, patch: Partial<Pick<Planned, 'date' | 'time' | 'input' | 'note'>>) => void
   deletePlanned: (id: string) => void
   /** Avsluta ett planerat eget pass: genomförandet sparas på passet och planeringen tas bort. */
   finishPlanned: (id: string, review: Review) => void

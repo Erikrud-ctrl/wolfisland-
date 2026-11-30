@@ -148,11 +148,16 @@ export function SessionView({ store, block, index }: { store: Store; block: Bloc
         {planned && !stored.done && <PlanDateCard store={store} plan={planned} />}
         <div className="card summary-card">
           <p className="ctx">{ctxLine(session)}</p>
-          {!stored.done && (
-            <button type="button" className="link" onClick={() => go(`${base}/infor`)}>
-              Ändra förutsättningar
+          <div className="row row-links">
+            {!stored.done && (
+              <button type="button" className="link" onClick={() => go(`${base}/infor`)}>
+                Ändra förutsättningar
+              </button>
+            )}
+            <button type="button" className="link" onClick={() => go(`eget/ny/fran/${block.id}/${index}`)}>
+              Kopiera till eget pass
             </button>
-          )}
+          </div>
           <p className="look">
             <b>Titta extra efter i dag</b>
             {theme.lookFor[stored.plan.level - 1]}

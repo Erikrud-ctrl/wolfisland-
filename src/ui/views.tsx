@@ -387,6 +387,9 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
                       </button>
                     )}
                   </div>
+                  <button type="button" className="link" onClick={() => go(`eget/ny/fran/${block.id}/${i}`)}>
+                    Kopiera till eget pass
+                  </button>
                 </li>
               )
             })}

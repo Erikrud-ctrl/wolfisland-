@@ -3,7 +3,7 @@ import { useStore } from './store'
 import { About, Bank, DrillPreview } from './ui/bank'
 import { go, useRoute } from './ui/common'
 import { Editor } from './ui/editor'
-import { OwnDetail, OwnEditor, OwnPrep, OwnReview, OwnSessionView } from './ui/own'
+import { OwnDetail, OwnEditor, OwnFromBlock, OwnPrep, OwnReview, OwnSessionView } from './ui/own'
 import { PlanNew, PlannedReview, PlannedRun, PlannedView, Upcoming } from './ui/plan'
 import { ReviewView, RunView, SessionView } from './ui/session'
 import { BlockView, Home, NewBlock, Prep, TeamSetup } from './ui/views'
@@ -43,6 +43,8 @@ export default function App() {
     return <PlannedView key={plan.id} store={store} plan={plan} />
   }
   if (a === 'eget') {
+    // eget/ny/fran/<block>/<nr> kopierar ett blockpass som utgångspunkt.
+    if (b === 'ny' && c === 'fran' && d && Number.isInteger(Number(route[4]))) return <OwnFromBlock key={`${d}-${route[4]}`} store={store} blockId={d} index={Number(route[4])} />
     if (b === 'ny') return <OwnEditor key="ny" store={store} />
     const pass = store.state.own.find((x) => x.id === b)
     if (!pass) return <Redirect to="" />

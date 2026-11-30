@@ -86,6 +86,7 @@ export function Upcoming({ store }: { store: Store }) {
                 </small>
                 <b>{r.title}</b>
                 <small>{r.sub}</small>
+                {r.plan.note && <small className="note">{r.plan.note}</small>}
               </span>
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -118,6 +119,7 @@ export function PlanNew({ store, preset }: { store: Store; preset?: string }) {
   const today = isoDate()
   const [date, setDate] = useState(today)
   const [time, setTime] = useState('')
+  const [note, setNote] = useState('')
   const [inp, setInp] = useState<LastInput>(store.state.last ?? defaultInput(team))
   const set = (patch: Partial<LastInput>) => setInp((p) => ({ ...p, ...patch }))
   const [tried, setTried] = useState(false)
@@ -162,7 +164,7 @@ export function PlanNew({ store, preset }: { store: Store; preset?: string }) {
     }
     const goalkeepers = Math.min(inp.goalkeepers, Math.max(0, inp.players - 2))
     const input: LastInput = { ...inp, goalkeepers }
-    const plan: Planned = { id: `plan-${newId()}`, date, time, source: choice.source, input }
+    const plan: Planned = { id: `plan-${newId()}`, date, time, source: choice.source, input, note: note.trim() }
     const src = choice.source
     if (src.kind === 'block') {
       const block = store.state.blocks.find((b) => b.id === src.blockId)
@@ -243,6 +245,11 @@ export function PlanNew({ store, preset }: { store: Store; preset?: string }) {
             </div>
           </Section>
         ))}
+
+        <label className="field">
+          <span>Anteckning (valfritt)</span>
+          <textarea className="text-input" rows={2} maxLength={200} value={note} placeholder="t.ex. fokus på vänsterfot, ta med extra västar" onChange={(e) => setNote(e.target.value)} />
+        </label>
 
         <p className="lead">Hur många räknar du med? Du ändrar till rätt antal på plats, och dina val av övningar ligger kvar.</p>
         <Attendance inp={inp} set={set} format={team.format} />

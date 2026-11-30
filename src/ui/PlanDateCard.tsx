@@ -14,6 +14,7 @@ export function PlanDateCard({ store, plan, onDeleted }: { store: Store; plan: P
         <Pill tone="yellow">Planerat</Pill>
         <b>{whenLabel(plan)}</b>
       </div>
+      {!edit && plan.note && <p className="plan-note">{plan.note}</p>}
       {edit ? (
         <>
           <div className="age-range">
@@ -33,6 +34,10 @@ export function PlanDateCard({ store, plan, onDeleted }: { store: Store; plan: P
               <input className="text-input" type="time" value={plan.time} onChange={(e) => store.updatePlanned(plan.id, { time: /^\d{2}:\d{2}$/.test(e.target.value) ? e.target.value : '' })} />
             </label>
           </div>
+          <label className="field">
+            <span>Anteckning</span>
+            <textarea className="text-input" rows={2} maxLength={200} value={plan.note ?? ''} placeholder="t.ex. fokus på vänsterfot, ta med extra västar" onChange={(e) => store.updatePlanned(plan.id, { note: e.target.value })} />
+          </label>
           {confirm ? (
             <div className="confirm">
               <p>Ta bort passet från planeringen? Själva passet finns kvar.</p>
@@ -65,7 +70,7 @@ export function PlanDateCard({ store, plan, onDeleted }: { store: Store; plan: P
         </>
       ) : (
         <button type="button" className="link" onClick={() => setEdit(true)}>
-          Ändra datum
+          {plan.note ? 'Ändra datum eller anteckning' : 'Ändra datum eller lägg till anteckning'}
         </button>
       )}
     </div>

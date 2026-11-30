@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { setBank } from './bank'
 import { DRILLS } from './drills'
-import { buildOwnSession, momentIssue, ownTotal, slotFor, type OwnPass } from './own'
-import { builtSlots, equipmentList } from './planner'
+import { buildOwnSession, momentIssue, ownFromBlock, ownTotal, slotFor, type OwnPass } from './own'
+import { buildSession, builtSlots, equipmentList, planBlock, swapSlot } from './planner'
 import type { SessionCtx } from './types'
 
 afterEach(() => setBank([], [], []))
@@ -85,5 +85,33 @@ describe('egna pass', () => {
 
   it('har en momenttyp för varje typ av övning i banken', () => {
     for (const d of DRILLS) expect(slotFor(d), d.id).toBeTruthy()
+  })
+})
+
+describe('kopiera ett blockpass till eget pass', () => {
+  it('tar med momenten, tiderna och tränarens byten från ett förberett pass', () => {
+    const plan = planBlock('passning', 11, 4, 'copy')[0]
+    let s = buildSession(plan, 'passning', CTX, { prehab: true, gkMoment: false, fys: false }, 'copy')
+    const skill = s.slots.findIndex((x) => x.slot === 'skill')
+    s = swapSlot(s, skill, 'passning', plan.level, 'copy')
+    const draft = ownFromBlock('Passa och ta emot – pass 1', plan, s, 75)
+    expect(draft.name).toBe('Passa och ta emot – pass 1')
+    expect(draft.minutes).toBe(75)
+    expect(draft.moments.map((m) => [m.drillId, m.minutes])).toEqual(s.slots.map((x) => [x.drillId, x.minutes]))
+    expect(new Set(draft.moments.map((m) => m.id)).size).toBe(draft.moments.length)
+    // Kopian går att köra som eget pass och ger samma moment.
+    const own: OwnPass = { id: 'pass-kopia', createdAt: '2026-01-01T00:00:00.000Z', ...draft }
+    const built = buildOwnSession(own, CTX)
+    expect(built.skipped).toEqual([])
+    expect(built.session.slots.map((x) => x.drillId)).toEqual(s.slots.map((x) => x.drillId))
+  })
+
+  it('använder blockets planerade övningar när passet inte är förberett', () => {
+    const plan = planBlock('passning', 11, 4, 'copy2')[2]
+    const draft = ownFromBlock('Kopia', plan, undefined, 75)
+    expect(draft.moments.map((m) => m.drillId)).toEqual([plan.drills.warmup, plan.drills.skill, plan.drills.game, plan.drills.match])
+    expect(draft.moments.every((m) => m.minutes >= 5)).toBe(true)
+    expect(draft.minutes).toBeGreaterThanOrEqual(ownTotal(draft))
+    expect(buildOwnSession({ id: 'p', createdAt: '', ...draft }, CTX).session.slots).toHaveLength(4)
   })
 })

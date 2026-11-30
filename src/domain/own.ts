@@ -1,7 +1,7 @@
 // Egna pass: tränaren väljer själv moment, övningar och tid. Sparas som mall och körs med dagens förutsättningar.
 
 import { findDrill } from './bank'
-import { feasible, type Session, type Slot, type SlotId } from './planner'
+import { feasible, type Session, type SessionPlan, type Slot, type SlotId } from './planner'
 import type { DrillDef, Phase, SessionCtx } from './types'
 
 export interface OwnMoment {
@@ -85,4 +85,27 @@ export function buildOwnSession(pass: OwnPass, ctx: SessionCtx): OwnBuild {
     session: { ctx: { ...ctx, minutes }, options: { prehab: false, gkMoment: false, fys: false }, slots, pauses: minutes - used },
     skipped,
   }
+}
+
+/** Utkast till ett eget pass, innan det har sparats. */
+export type OwnDraft = Pick<OwnPass, 'name' | 'minutes' | 'moments'>
+
+/**
+ * Gör ett utkast till eget pass av ett pass i ett block.
+ * Är passet redan förberett används dess moment och tider (även tränarens byten),
+ * annars blockets planerade övningar med standardtider.
+ */
+export function ownFromBlock(name: string, plan: SessionPlan, session: Session | undefined, minutes: number): OwnDraft {
+  const moments: OwnMoment[] = []
+  const add = (drillId: string, mins?: number) => {
+    const def = findDrill(drillId)
+    if (!def) return
+    moments.push({ id: `m${moments.length + 1}-${drillId}`, drillId, minutes: mins ?? DEFAULT_MINUTES[def.phase] })
+  }
+  if (session?.slots.length) {
+    for (const s of session.slots) add(s.drillId, s.minutes)
+    return { name, minutes: session.ctx.minutes, moments }
+  }
+  for (const key of ['warmup', 'skill', 'game', 'match'] as const) add(plan.drills[key])
+  return { name, minutes: Math.max(minutes, ownTotal({ moments })), moments }
 }
