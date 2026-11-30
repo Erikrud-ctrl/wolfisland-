@@ -163,7 +163,7 @@ button { font: inherit; color: inherit; }
 .check { display: flex; align-items: center; gap: 10px; font-size: 0.92rem; cursor: pointer; }
 .check input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
 .toolbar .iconbtn { width: 42px; }
-#svcpick { grid-template-columns: repeat(3, auto); }
+#svcpick, #pick { grid-template-columns: repeat(3, auto); }
 .field { display: flex; flex-direction: column; gap: 5px; font-size: 0.8rem; color: var(--ink-dim); }
 .field input { font: inherit; font-size: 1rem; color: var(--ink); padding: 9px 11px; border-radius: 9px; border: 1px solid var(--panel-line); background: rgba(255, 255, 255, 0.06); -webkit-user-select: text; user-select: text; }
 .field input:focus-visible { outline: 2px solid var(--accent); }
@@ -280,6 +280,7 @@ button { font: inherit; color: inherit; }
     <button type="button" data-road="1"><i class="lane gravel" style="background:#a99370"></i><span>Grusväg</span></button>
     <button type="button" data-road="2"><i class="lane" style="background:#4a4e51;box-shadow:0 0 0 2px #aaa69c"></i><span>Stadsgata</span></button>
     <button type="button" data-road="3"><i class="lane" style="background:#43474a;box-shadow:0 0 0 2px #b1ada3;height:14px"></i><span>Huvudled</span></button>
+    <button type="button" data-road="5"><i style="display:block;width:12px;height:12px;margin:2px 12px;border-radius:50%;background:#5f9a47;box-shadow:0 0 0 4px #4a4e51,0 0 0 6px #aaa69c"></i><span>Rondell</span></button>
     <button type="button" data-road="4"><i class="lane" style="background:#3b3f42;box-shadow:0 0 0 2px #7b7d7a;height:16px"></i><span>Motorväg</span></button>
   </div>
 
@@ -643,7 +644,7 @@ button { font: inherit; color: inherit; }
   }
 
   // ---------- Vägar ----------
-  const GRAVEL = 1, STREET = 2, AVENUE = 3, HIGHWAY = 4;
+  const GRAVEL = 1, STREET = 2, AVENUE = 3, HIGHWAY = 4, ROUNDABOUT = 5;
   const ROAD = {
     [GRAVEL]:  { name: "Grusväg",   w: 0.40, sw: 0.48, side: "#8a7553", surf: "#a99370",
                  text: "Billig väg med låg hastighet. Passar landsbygd och industri." },
@@ -653,6 +654,8 @@ button { font: inherit; color: inherit; }
                  text: "Bred väg med fler filer. Tar mer trafik genom staden." },
     [HIGHWAY]: { name: "Motorväg",  w: 0.78, sw: 0.90, side: "#7b7d7a", surf: "#3b3f42",
                  text: "Snabb väg utan tomtanslutning. Binder ihop stadens delar." },
+    [ROUNDABOUT]: { name: "Cirkulationsplats", w: 0.5, sw: 0.72, side: "#aaa69c", surf: "#4a4e51",
+                 text: "Tål mycket mer trafik än en vanlig korsning. Lägg den där vägar möts." },
   };
   const road = new Uint8Array(N * N);
   const axis = new Uint8Array(N * N);      // broar: 1 = längs x, 2 = längs y
@@ -705,7 +708,7 @@ button { font: inherit; color: inherit; }
 
   // ---------- Ekonomi ----------
   const START_MONEY = 30000, MONTH_TICKS = 30;
-  const RCOST = { 1: 10, 2: 25, 3: 60, 4: 150 }, RUP = { 1: 0.1, 2: 0.3, 3: 0.6, 4: 1.2 };
+  const RCOST = { 1: 10, 2: 25, 3: 60, 4: 150, 5: 400 }, RUP = { 1: 0.1, 2: 0.3, 3: 0.6, 4: 1.2, 5: 2 };
   const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000, 5: 4000, 6: 4500, 7: 6000, 8: 9000, 9: 800, 10: 6000, 11: 8000, 12: 15000, 13: 300, 14: 5000 };
   const UUP = { 1: 60, 2: 320, 3: 45, 4: 180, 5: 150, 6: 170, 7: 220, 8: 380, 9: 20, 10: 120, 11: 100, 12: 300, 13: 15, 14: 200 };
   const PART = 35;                                  // ruta som hör till en 2 × 2-byggnad
@@ -724,7 +727,7 @@ button { font: inherit; color: inherit; }
     { pop: 6000, name: "Storstad", cash: 80000 },
     { pop: 15000, name: "Metropol", cash: 150000 },
   ];
-  const REQ_R = { 3: 2, 4: 4 };                               // vägtyp -> milstolpe som krävs
+  const REQ_R = { 3: 2, 4: 4, 5: 2 };                               // vägtyp -> milstolpe som krävs
   const REQ_U = { 5: 1, 9: 1, 6: 2, 7: 2, 2: 2, 4: 3, 8: 3, 13: 3, 14: 3, 10: 3, 11: 3, 12: 4 }; // anläggning -> milstolpe
   let mileIx = 0;                                             // antal uppnådda milstolpar
   function lockMsg(req) {
@@ -740,7 +743,8 @@ button { font: inherit; color: inherit; }
   const cov = [0, 1, 2, 3, 4, 5, 6].map(() => new Uint8Array(N * N));
   const happy = new Uint8Array(N * N);
   const TRIP = { 1: 0.5, 2: 1, 3: 0.8 };                     // resor per invånare/jobb
-  const RCAP = { 1: 50, 2: 160, 3: 400, 4: 1000 };            // vad vägen tål
+  const RCAP = { 1: 50, 2: 160, 3: 400, 4: 1000, 5: 700 };
+  const JUNCTION_LOSS = 0.65;   // en vanlig korsning tål bara så stor del av vägens trafik            // vad vägen tål
   const load = new Float32Array(N * N), ratioA = new Float32Array(N * N), routeCong = new Float32Array(N * N);
   const par = new Int32Array(N * N).fill(-2);
   let rootIdx = 0, carTarget = 0, lastBuilt = [], cityHappy = 50, showTraffic = false;
@@ -1648,6 +1652,26 @@ button { font: inherit; color: inherit; }
     RS.sx = sx; RS.sy = sy; RS.z = z;
     const R = ROAD[rt];
     let m = connMask(x, y);
+    if (rt === ROUNDABOUT) {
+      ctx.fillStyle = R.side; band(R.sw, m); ctx.fill();
+      ctx.fillStyle = R.surf; band(R.w, m); ctx.fill();
+      const ccy = sy + HH * z;
+      const ring = (rho, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(sx, ccy, Math.SQRT2 * rho * HW * z, Math.SQRT2 * rho * HH * z, 0, 0, Math.PI * 2); ctx.fill(); };
+      const q = ratioA[i];
+      ring(0.49, R.side);
+      ring(0.45, showTraffic ? (q >= 1 ? "#d9483a" : q >= 0.6 ? "#e6bc48" : "#6ccd73") : R.surf);
+      ring(0.21, "#cfcbc1");
+      ring(0.17, "#5f9a47");
+      if (z >= 0.35) {
+        ctx.strokeStyle = "rgba(235,235,225,0.6)"; ctx.lineWidth = Math.max(0.6, 0.9 * z);
+        ctx.setLineDash([3 * z, 3 * z]);
+        ctx.beginPath(); ctx.ellipse(sx, ccy, Math.SQRT2 * 0.33 * HW * z, Math.SQRT2 * 0.33 * HH * z, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#3f7d34"; ctx.beginPath(); ctx.arc(sx, ccy - 2.5 * z, 3 * z, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#5d9d48"; ctx.beginPath(); ctx.arc(sx - 0.8 * z, ccy - 3.4 * z, 1.7 * z, 0, Math.PI * 2); ctx.fill();
+      }
+      return;
+    }
     const bridge = type[i] === WATER;
     if (bridge) {
       const ax = axisAt(i) || 1;
@@ -1996,7 +2020,7 @@ button { font: inherit; color: inherit; }
   // Bilar: åker mellan en byggnad och motorvägen
   const cars = [];
   const CARCOL = ["#d9d9d9", "#2f2f33", "#b3392f", "#2f5fa3", "#e3dccb", "#5a6b7a", "#e3b341", "#3f7d5a"];
-  const RSPEED = { 1: 2, 2: 3, 3: 4.2, 4: 6.5 };
+  const RSPEED = { 1: 2, 2: 3, 3: 4.2, 4: 6.5, 5: 2.6 };
   function spawnCar() {
     const bus = busStops.length > 0 && Math.random() < 0.22;
     if (!bus && !lastBuilt.length) return;
@@ -2039,7 +2063,9 @@ button { font: inherit; color: inherit; }
       const a = c.path[c.k], b = c.path[c.k + 1];
       if (b === undefined) continue;
       const ax = a % N, ay = (a / N) | 0, dx = (b % N) - ax, dy = ((b / N) | 0) - ay;
-      const qx = ax + 0.5 + dx * c.t - dy * 0.14, qy = ay + 0.5 + dy * c.t + dx * 0.14;
+      const swing = (road[b] === ROUNDABOUT ? Math.max(0, (c.t - 0.5) / 0.5) : 0) + (road[a] === ROUNDABOUT ? Math.max(0, (0.5 - c.t) / 0.5) : 0);
+      const off = 0.14 + 0.19 * Math.sin(swing * Math.PI / 2);
+      const qx = ax + 0.5 + dx * c.t - dy * off, qy = ay + 0.5 + dy * c.t + dx * off;
       const g = gridPoint(qx, qy);
       if (g.x < -20 || g.x > vw + 20 || g.y < -20 || g.y > vh + 20) continue;
       const L = c.bus ? 1.8 : 1;
@@ -2191,7 +2217,13 @@ button { font: inherit; color: inherit; }
       }
     }
     for (let h = order.length - 1; h > 0; h--) load[par[order[h]]] += load[order[h]];
-    for (let y = U.y0; y < U.y1; y++) for (let x = U.x0; x < U.x1; x++) { const i = idx(x, y); ratioA[i] = road[i] ? load[i] / RCAP[road[i]] : 0; }
+    for (let y = U.y0; y < U.y1; y++) for (let x = U.x0; x < U.x1; x++) {
+      const i = idx(x, y);
+      if (!road[i]) { ratioA[i] = 0; continue; }
+      let arms = 0;
+      for (const [dx, dy] of DIRS) { const nx = x + dx, ny = y + dy; if (nx >= 0 && ny >= 0 && nx < N && ny < N && road[idx(nx, ny)]) arms++; }
+      ratioA[i] = load[i] / (RCAP[road[i]] * (arms >= 3 && road[i] < HIGHWAY ? JUNCTION_LOSS : 1));
+    }
     routeCong.fill(0);
     for (let h = 0; h < order.length; h++) {
       const c = order[h];
@@ -2355,7 +2387,7 @@ button { font: inherit; color: inherit; }
   for (const b of pickBtns) b.addEventListener("click", () => {
     const lk = lockMsg(REQ_R[+b.dataset.road]);
     if (lk) { showStatus(`${ROAD[+b.dataset.road].name} · ${lk}`, 3000, true); sfx("error"); return; }
-    setRoadType(+b.dataset.road); showStatus(`${ROAD[roadType].name} · ${fmt(RCOST[roadType])} per ruta · Dra för att bygga`, 2500); });
+    setRoadType(+b.dataset.road); showStatus(roadType === ROUNDABOUT ? `Cirkulationsplats · ${fmt(RCOST[5])} · Tryck på en korsning` : `${ROAD[roadType].name} · ${fmt(RCOST[roadType])} per ruta · Dra för att bygga`, 2500); });
   setRoadType(STREET);
 
   // L-formad sträcka: längsta riktningen först
@@ -2441,14 +2473,17 @@ button { font: inherit; color: inherit; }
       plan = p; dirty = true;
       return;
     }
-    const path = lPath(drag.a, drag.b);
+    const single = tool === "road" && roadType === ROUNDABOUT;   // en cirkulationsplats är en enda ruta
+    const path = single ? [{ x: drag.b.x, y: drag.b.y, ax: 0 }] : lPath(drag.a, drag.b);
     if (tool === "road") {
       for (const s of path) {
         const i = idx(s.x, s.y);
         let err = null;
         if (fixed[i]) continue;
+        if (road[i] === ROUNDABOUT && !single) continue;   // dra väg genom en cirkulationsplats utan att ta bort den
         if (!inU(s.x, s.y)) err = "Låst område. Bygg inom ditt område.";
         else if (util[i] >= 10) err = "Här står en byggnad. Riv den först.";
+        else if (single && type[i] === WATER) err = "En cirkulationsplats kan inte ligga på en bro.";
         else if (type[i] === WATER) {
           if (s.ax === 0 || s.ax === 3) err = "Broar måste vara raka. Dra över vattnet.";
           else if (road[i] && axis[i] && axis[i] !== s.ax) err = "Två broar kan inte korsa varandra.";
