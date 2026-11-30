@@ -358,10 +358,10 @@ button { font: inherit; color: inherit; }
     <div class="sheet panel" role="dialog" aria-modal="true" aria-labelledby="setTitle">
       <h2 id="setTitle">Inställningar</h2>
       <label class="check"><input type="checkbox" id="setNight"> Dag och natt</label>
-      <label class="check"><input type="checkbox" id="setWeather"> Väder</label>
+      <label class="check" hidden><input type="checkbox" id="setWeather"> Väder</label>
       <label class="check"><input type="checkbox" id="setSfx"> Ljudeffekter och miljöljud</label>
       <label class="check"><input type="checkbox" id="setMusic"> Musik</label>
-      <p class="note">Dag, natt och väder påverkar bara utseendet. Ljudet startar första gången du trycker på skärmen.</p>
+      <p class="note">Dag och natt påverkar bara utseendet. Ljudet startar första gången du trycker på skärmen.</p>
       <div class="actions"><button class="btn primary" type="button" id="setClose">Stäng</button></div>
     </div>
   </div>
@@ -2510,6 +2510,7 @@ button { font: inherit; color: inherit; }
     const d = JSON.parse(localStorage.getItem("nystad-settings") || "null");
     if (d) for (const k of Object.keys(settings)) if (typeof d[k] === "boolean") settings[k] = d[k];
   } catch (e) { /* standardval */ }
+  settings.weather = false;   // väder är avstängt tills vidare, koden finns kvar
   const setDlg = document.getElementById("setDlg");
   const SETMAP = { setNight: "night", setWeather: "weather", setSfx: "sfx", setMusic: "music" };
   for (const id of Object.keys(SETMAP)) {
