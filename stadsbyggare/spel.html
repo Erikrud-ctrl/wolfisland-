@@ -289,6 +289,11 @@ button { font: inherit; color: inherit; }
     <button type="button" data-svc="7"><i class="dot" style="background:#d9b65c"></i><span>Skola</span></button>
     <button type="button" data-svc="8"><i class="dot" style="background:#f0f0ec"></i><span>Sjukhus</span></button>
     <button type="button" data-svc="9"><i class="dot" style="background:#62a04a"></i><span>Park</span></button>
+    <button type="button" data-svc="13"><i class="dot" style="background:#1f6fb5"></i><span>Busshållplats</span></button>
+    <button type="button" data-svc="14"><i class="dot" style="background:#4f5a66"></i><span>Bussdepå</span></button>
+    <button type="button" data-svc="10"><i class="dot" style="background:#4c9a43"></i><span>Idrottsplats</span></button>
+    <button type="button" data-svc="11"><i class="dot" style="background:#efebe0"></i><span>Kyrka</span></button>
+    <button type="button" data-svc="12"><i class="dot" style="background:#9a5d45"></i><span>Stadshus</span></button>
   </div>
 
   <div class="pick panel" id="utilpick" role="group" aria-label="El och vatten" hidden>
@@ -463,6 +468,20 @@ button { font: inherit; color: inherit; }
     U = { x0: x0 * 32, y0: y0 * 32, x1: (x1 + 1) * 32, y1: (y1 + 1) * 32 };
   }
   const plotOf = (x, y) => (y >> 5) * 3 + (x >> 5);
+  // De fyra rutorna i en 2 × 2-byggnad som (x, y) hör till, ankaret först. Annars null.
+  function bigCells(x, y) {
+    const u = util[idx(x, y)];
+    let ax = -1, ay = -1;
+    if (isBig(u)) { ax = x; ay = y; }
+    else if (u === PART) {
+      for (const [dx, dy] of [[1, 0], [0, 1], [1, 1]]) {
+        const qx = x - dx, qy = y - dy;
+        if (qx >= 0 && qy >= 0 && isBig(util[idx(qx, qy)])) { ax = qx; ay = qy; break; }
+      }
+    }
+    if (ax < 0) return null;
+    return [idx(ax, ay), idx(ax + 1, ay), idx(ax, ay + 1), idx(ax + 1, ay + 1)];
+  }
   const ownedCount = () => own.reduce((a, b) => a + b, 0);
   const plotPrice = () => 20000 * ownedCount();
   function buyable(q) {
@@ -670,6 +689,11 @@ button { font: inherit; color: inherit; }
     7: { name: "Skola", el: 0, wa: 0, col: "#d9b65c", text: "Utbildning för bostäder inom 9 rutor." },
     8: { name: "Sjukhus", el: 0, wa: 0, col: "#f0f0ec", text: "Vård för bostäder inom 13 rutor." },
     9: { name: "Park", el: 0, wa: 0, col: "#62a04a", text: "Grönska för bostäder inom 4 rutor. Billig trivsel." },
+    10: { name: "Idrottsplats", el: 0, wa: 0, col: "#4c9a43", text: "Fotbollsplan på 2 × 2 rutor. Höjer trivseln inom 14 rutor." },
+    11: { name: "Kyrka", el: 0, wa: 0, col: "#efebe0", text: "Landmärke på 2 × 2 rutor. Höjer trivseln inom 12 rutor." },
+    12: { name: "Stadshus", el: 0, wa: 0, col: "#9a5d45", text: "Landmärke på 2 × 2 rutor. Höjer trivseln inom 16 rutor." },
+    13: { name: "Busshållplats", el: 0, wa: 0, col: "#1f6fb5", text: "Byggnader inom 5 rutor åker buss: 40 % mindre biltrafik. Kräver en bussdepå." },
+    14: { name: "Bussdepå", el: 0, wa: 0, col: "#4f5a66", text: "Driver upp till 12 busshållplatser." },
   };
   const EL = { 1: [0, 1, 4, 10, 22], 2: [0, 2, 5, 14, 30], 3: [0, 3, 8, 20, 34] };
   const WA = { 1: [0, 1, 4, 10, 22], 2: [0, 1, 3, 8, 16], 3: [0, 2, 6, 14, 20] };
@@ -682,8 +706,12 @@ button { font: inherit; color: inherit; }
   // ---------- Ekonomi ----------
   const START_MONEY = 30000, MONTH_TICKS = 30;
   const RCOST = { 1: 10, 2: 25, 3: 60, 4: 150 }, RUP = { 1: 0.1, 2: 0.3, 3: 0.6, 4: 1.2 };
-  const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000, 5: 4000, 6: 4500, 7: 6000, 8: 9000, 9: 800 };
-  const UUP = { 1: 60, 2: 320, 3: 45, 4: 180, 5: 150, 6: 170, 7: 220, 8: 380, 9: 20 };
+  const UCOST = { 1: 3000, 2: 14000, 3: 2500, 4: 9000, 5: 4000, 6: 4500, 7: 6000, 8: 9000, 9: 800, 10: 6000, 11: 8000, 12: 15000, 13: 300, 14: 5000 };
+  const UUP = { 1: 60, 2: 320, 3: 45, 4: 180, 5: 150, 6: 170, 7: 220, 8: 380, 9: 20, 10: 120, 11: 100, 12: 300, 13: 15, 14: 200 };
+  const PART = 35;                                  // ruta som hör till en 2 × 2-byggnad
+  const isBig = k => k >= 10 && k <= 12;
+  const STOPS_PER_DEPOT = 12;
+  let busStops = [];
   let freeMoney = false;
 
   // ---------- Milstolpar ----------
@@ -697,7 +725,7 @@ button { font: inherit; color: inherit; }
     { pop: 15000, name: "Metropol", cash: 150000 },
   ];
   const REQ_R = { 3: 2, 4: 4 };                               // vägtyp -> milstolpe som krävs
-  const REQ_U = { 5: 1, 9: 1, 6: 2, 7: 2, 2: 2, 4: 3, 8: 3 }; // anläggning -> milstolpe
+  const REQ_U = { 5: 1, 9: 1, 6: 2, 7: 2, 2: 2, 4: 3, 8: 3, 13: 3, 14: 3, 10: 3, 11: 3, 12: 4 }; // anläggning -> milstolpe
   let mileIx = 0;                                             // antal uppnådda milstolpar
   function lockMsg(req) {
     if (!req || freeMoney || mileIx >= req) return null;
@@ -706,9 +734,10 @@ button { font: inherit; color: inherit; }
   }
 
   // ---------- Service, trivsel och trafik ----------
-  const SR = { 5: 10, 6: 10, 7: 9, 8: 13, 9: 4 };            // räckvidd i rutor
+  const SR = { 5: 10, 6: 10, 7: 9, 8: 13, 9: 4, 10: 14, 11: 12, 12: 16, 13: 5 };   // räckvidd i rutor
+  const covIx = k => k >= 5 && k <= 9 ? k - 5 : isBig(k) ? 5 : k === 13 ? 6 : -1;      // 5 = landmärke, 6 = buss
   const SVC_WORD = ["brandstation", "polis", "skola", "sjukhus", "park"];
-  const cov = [0, 1, 2, 3, 4].map(() => new Uint8Array(N * N));
+  const cov = [0, 1, 2, 3, 4, 5, 6].map(() => new Uint8Array(N * N));
   const happy = new Uint8Array(N * N);
   const TRIP = { 1: 0.5, 2: 1, 3: 0.8 };                     // resor per invånare/jobb
   const RCAP = { 1: 50, 2: 160, 3: 400, 4: 1000 };            // vad vägen tål
@@ -734,7 +763,7 @@ button { font: inherit; color: inherit; }
       for (let i = 0; i < N * N; i++) if (cleared[i]) c.push(i);
       const s = a => Array.from(a).join("");
       localStorage.setItem("nystad-slot", String(slot));
-      localStorage.setItem(keyOf(slot), JSON.stringify({ w: world, s: seed, n: cityName, p: population, o: Array.from(own).join(""), r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), dn: s(dens), u: s(util), m: money, fm: freeMoney ? 1 : 0, ms: mileIx, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
+      localStorage.setItem(keyOf(slot), JSON.stringify({ w: world, s: seed, n: cityName, p: population, o: Array.from(own).join(""), r: s(road), a: s(axis), c, z: s(zone), b: s(bld), v: s(bvar), dn: s(dens), u: Array.from(util, v => v.toString(36)).join(""), m: money, fm: freeMoney ? 1 : 0, ms: mileIx, mo: month, tx: [taxes[1], taxes[2], taxes[3]] }));
     } catch (e) { /* sparning är en bekvämlighet */ }
   }
   function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 1500); }
@@ -768,7 +797,7 @@ button { font: inherit; color: inherit; }
           bvar[i] = clamp(+d.v[i] || 0, 0, 3);
         }
       }
-      if (ok("u")) for (let i = 0; i < N * N; i++) util[i] = zone[i] || road[i] ? 0 : clamp(+d.u[i] || 0, 0, 9);
+      if (ok("u")) for (let i = 0; i < N * N; i++) { const v = parseInt(d.u[i], 36) || 0; util[i] = zone[i] || road[i] || !(v <= 14 || v === PART) ? 0 : v; }
     } catch (e) { /* ignorera trasig sparning */ }
   }
 
@@ -1042,7 +1071,8 @@ button { font: inherit; color: inherit; }
 
   // ---------- Byggnader (ritas i kod till sprites) ----------
   const BH = 162; // högsta byggnadshöjd i världspixlar
-  const bp = (u, v, h) => [HW + (u - v) * HW, BH + (u + v) * HH - h];
+  let BPX = HW;   // sätts till TW när en 2 × 2-byggnad ritas
+  const bp = (u, v, h) => [BPX + (u - v) * HW, BH + (u + v) * HH - h];
   function poly(c, pts, fill) {
     c.beginPath();
     for (let k = 0; k < pts.length; k++) k ? c.lineTo(pts[k][0], pts[k][1]) : c.moveTo(pts[k][0], pts[k][1]);
@@ -1362,6 +1392,26 @@ button { font: inherit; color: inherit; }
       box(c, [...G, 0, 14], "#e4e4df", "#7d8084");
       windows(c, [...G, 4, 12], 4, 1, r, GL, GR, 0.3);
       faceRect(c, "L", [...G, 0, 14], 0.4, 0.6, 0, 0.5, "#27313b");
+    } else if (k === 13) {
+      lot(c, "#b5b0a4", r);
+      faceRect(c, "L", [0.28, 0.34, 0.72, 0.5, 0, 9], 0, 1, 0.1, 1, "rgba(150,200,225,0.55)");
+      for (const u0 of [0.28, 0.7]) box(c, [u0, 0.34, u0 + 0.03, 0.37, 0, 9], "#6d7479", "#6d7479");
+      box(c, [0.24, 0.3, 0.76, 0.6, 9, 10.3], "#39454f", "#4a5863");
+      box(c, [0.36, 0.42, 0.64, 0.48, 0, 2.6], "#8a6a45", "#a07c52");
+      const q = bp(0.84, 0.62, 0);
+      c.strokeStyle = "#8d9499"; c.lineWidth = 1.2; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[0], q[1] - 15); c.stroke();
+      c.fillStyle = "#1f6fb5"; c.fillRect(q[0] - 3, q[1] - 19, 6, 5);
+      c.fillStyle = "#f4f6f8"; c.fillRect(q[0] - 1.6, q[1] - 17.6, 3.2, 2.2);
+    } else if (k === 14) {
+      lot(c, "#9c968a", r);
+      const F = [0.08, 0.2, 0.72, 0.86];
+      box(c, [...F, 0, 14], "#d7dbde", "#4f5a66");
+      for (const s0 of [0.06, 0.37, 0.68]) faceRect(c, "L", [...F, 0, 14], s0, s0 + 0.26, 0, 0.72, "#2d4a66");
+      faceRect(c, "L", [...F, 0, 14], 0, 1, 0.82, 0.93, "#1f6fb5");
+      faceRect(c, "R", [...F, 0, 14], 0, 1, 0.82, 0.93, "#17568d");
+      const B = [0.8, 0.3, 0.93, 0.74, 0.8, 6];
+      box(c, B, "#1f6fb5", "#e9eef2");
+      faceRect(c, "R", B, 0.06, 0.94, 0.45, 0.85, "#22313c");
     } else {
       lot(c, "#62a04a", r);
       poly(c, [bp(0.44, 0, 0), bp(0.56, 0, 0), bp(0.56, 1, 0), bp(0.44, 1, 0)], "#d8cfae");
@@ -1374,7 +1424,85 @@ button { font: inherit; color: inherit; }
     return cv;
   }
   const usprites = [null];
-  for (let k = 1; k <= 9; k++) usprites[k] = makeUtil(k);
+  for (const k of [1, 2, 3, 4, 5, 6, 7, 8, 9, 13, 14]) usprites[k] = makeUtil(k);
+
+  // Landmärken på 2 × 2 rutor
+  function makeBig(k) {
+    const cv = newCanvas(2 * TW * SPR, (2 * TH + BH) * SPR), c = cv.getContext("2d");
+    c.scale(SPR, SPR);
+    const r = mulberry32(600 + k);
+    BPX = TW;
+    const ground = col => poly(c, [bp(0, 0, 0), bp(2, 0, 0), bp(2, 2, 0), bp(0, 2, 0)], col);
+    const line = (u0, v0, u1, v1) => { const a = bp(u0, v0, 0), b = bp(u1, v1, 0); c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); };
+    const spire = (T, top, col) => {
+      const [u0, v0, u1, v1, , h] = T, ap = bp((u0 + u1) / 2, (v0 + v1) / 2, top);
+      poly(c, [bp(u0, v0, h), bp(u1, v0, h), ap], shade(col, 0.1));
+      poly(c, [bp(u0, v1, h), bp(u1, v1, h), ap], col);
+      poly(c, [bp(u1, v0, h), bp(u1, v1, h), ap], shade(col, -0.28));
+      return ap;
+    };
+    if (k === 10) {
+      ground("#8f948a");
+      const P = [0.18, 0.32, 1.82, 1.8];
+      for (let n = 0; n < 8; n++) {
+        const u0 = P[0] + (P[2] - P[0]) * n / 8, u1 = P[0] + (P[2] - P[0]) * (n + 1) / 8;
+        poly(c, [bp(u0, P[1], 0), bp(u1, P[1], 0), bp(u1, P[3], 0), bp(u0, P[3], 0)], n % 2 ? "#4c9a43" : "#58a84d");
+      }
+      c.strokeStyle = "rgba(255,255,255,0.88)"; c.lineWidth = 0.9;
+      line(P[0], P[1], P[2], P[1]); line(P[2], P[1], P[2], P[3]); line(P[2], P[3], P[0], P[3]); line(P[0], P[3], P[0], P[1]);
+      line(1, P[1], 1, P[3]);
+      const m = bp(1, 1.06, 0);
+      c.beginPath(); c.ellipse(m[0], m[1], Math.SQRT2 * 0.2 * HW, Math.SQRT2 * 0.2 * HH, 0, 0, Math.PI * 2); c.stroke();
+      for (const [a, b] of [[P[0], P[0] + 0.26], [P[2], P[2] - 0.26]]) { line(a, 0.72, b, 0.72); line(b, 0.72, b, 1.4); line(b, 1.4, a, 1.4); }
+      for (const u0 of [P[0] - 0.05, P[2] + 0.01]) box(c, [u0, 0.96, u0 + 0.04, 1.16, 0, 3.5], "#f4f6f8", "#f4f6f8");
+      box(c, [0.18, 0.06, 1.82, 0.24, 0, 10], "#c9ced2", "#b3392f");
+      windows(c, [0.18, 0.06, 1.82, 0.24, 2, 8], 10, 1, r, GL, GR, 0.1);
+      for (const [u, v] of [[0.1, 0.3], [1.9, 0.3], [0.1, 1.86], [1.9, 1.86]]) {
+        const a = bp(u, v, 0);
+        c.strokeStyle = "#aeb4b8"; c.lineWidth = 1.3; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(a[0], a[1] - 34); c.stroke();
+        c.fillStyle = "#f6f3e2"; c.fillRect(a[0] - 2.6, a[1] - 37, 5.2, 3);
+      }
+    } else if (k === 11) {
+      ground("#6c9f4b");
+      poly(c, [bp(1.9, 0.82, 0), bp(2, 0.82, 0), bp(2, 1.0, 0), bp(1.9, 1.0, 0)], "#d8cfae");
+      poly(c, [bp(1.75, 0.82, 0), bp(1.9, 0.82, 0), bp(1.9, 1.0, 0), bp(1.75, 1.0, 0)], "#d8cfae");
+      bush(c, 0.3, 0.3, 5, "#3f7d34"); bush(c, 1.6, 0.28, 4.5, "#4f8a3a");
+      const wall = "#efebe0", roof = "#4a4744";
+      const T = [0.28, 0.62, 0.72, 1.18, 0, 48];
+      box(c, T, wall, roof);
+      windows(c, [0.28, 0.62, 0.72, 1.18, 34, 44], 1, 1, r, GL, GR, 0);
+      const ap = spire(T, 76, "#3f6b5e");
+      c.strokeStyle = "#d8c36a"; c.lineWidth = 1; c.beginPath(); c.moveTo(ap[0], ap[1]); c.lineTo(ap[0], ap[1] - 6); c.moveTo(ap[0] - 2, ap[1] - 4); c.lineTo(ap[0] + 2, ap[1] - 4); c.stroke();
+      const B = [0.7, 0.56, 1.75, 1.24, 0, 22];
+      box(c, B, wall, roof);
+      windows(c, [0.7, 0.56, 1.75, 1.24, 6, 18], 5, 1, r, "#35506a", "#263a4e", 0.25);
+      faceRect(c, "R", B, 0.4, 0.6, 0, 0.42, "#5a3d26");
+      gable(c, B, 13, roof, wall, true);
+      bush(c, 0.4, 1.7, 5, "#4f8a3a"); bush(c, 1.5, 1.75, 4.5, "#3f7d34");
+    } else {
+      ground("#b9b4a8");
+      const wall = "#9a5d45", cop = "#5a7a6a";
+      const B = [0.2, 0.4, 1.8, 1.5, 0, 26];
+      box(c, B, wall, cop);
+      windows(c, [0.2, 0.4, 1.8, 1.5, 3, 22], 9, 3, r, GL, GR, 0.3);
+      faceRect(c, "L", B, 0, 1, 0.88, 0.95, "#d9d2c0"); faceRect(c, "R", B, 0, 1, 0.88, 0.95, "#aaa391");
+      faceRect(c, "L", B, 0.45, 0.55, 0, 0.32, "#3c3229");
+      box(c, [0.7, 1.5, 1.3, 1.72, 0, 2.2], "#cfcabd", "#dcd7ca");
+      const T = [0.82, 0.76, 1.18, 1.14, 26, 60];
+      box(c, T, wall, cop);
+      windows(c, [0.82, 0.76, 1.18, 1.14, 30, 44], 2, 2, r, GL, GR, 0.3);
+      const q = facePt("L", T, 0.5, 0.78);
+      c.fillStyle = "#f1eee4"; c.beginPath(); c.arc(q[0], q[1], 3.2, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = "#2a2a2a"; c.lineWidth = 0.7; c.beginPath(); c.moveTo(q[0], q[1]); c.lineTo(q[0], q[1] - 2.2); c.moveTo(q[0], q[1]); c.lineTo(q[0] + 1.6, q[1]); c.stroke();
+      const ap = spire(T, 78, cop);
+      c.strokeStyle = "#c9cdd0"; c.lineWidth = 0.9; c.beginPath(); c.moveTo(ap[0], ap[1]); c.lineTo(ap[0], ap[1] - 8); c.stroke();
+      c.fillStyle = "#2f5fa3"; c.fillRect(ap[0], ap[1] - 8, 5, 3.2);
+      c.fillStyle = "#e3c341"; c.fillRect(ap[0] + 1.4, ap[1] - 8, 1, 3.2); c.fillRect(ap[0], ap[1] - 6.9, 5, 1);
+    }
+    BPX = HW;
+    return cv;
+  }
+  const bigSprites = { 10: makeBig(10), 11: makeBig(11), 12: makeBig(12) };
   const covSprite = overlaySprite("rgba(130,200,255,0.26)");
 
   function makeIcon(kind) {
@@ -1587,7 +1715,7 @@ button { font: inherit; color: inherit; }
     const slab = 16 * z;
     const sparkle = z > 0.7;
     waterVisible = 0;
-    const covShow = tool === "service" ? utilType - 5 : -1;
+    const covShow = tool === "service" ? covIx(utilType) : -1;
     const covDrag = covShow >= 0 && drag && plan && !plan.error ? drag.b : null;
 
     // Mark och vägar
@@ -1685,6 +1813,14 @@ button { font: inherit; color: inherit; }
         const sx = ((x - y) * HW - cam.x) * z + cx;
         const sy = ((x + y) * HH - cam.y) * z + cy;
         if (sx < -HW * z - 30 * z || sx > vw + HW * z + 30 * z || sy - BH * z > vh || sy + TH * z < 0) continue;
+        if (ut >= 10 && ut !== 13 && ut !== 14) {
+          // 2 × 2-byggnad ritas från sin främsta ruta så att den hamnar rätt i djupled
+          if (ut === PART && x > 0 && y > 0 && isBig(util[idx(x - 1, y - 1)])) {
+            const gx = ((x - y) * HW - cam.x) * z + cx, gy = ((x + y - 2) * HH - cam.y) * z + cy;
+            ctx.drawImage(bigSprites[util[idx(x - 1, y - 1)]], gx - TW * z, gy - BH * z, 2 * TW * z, (2 * TH + BH) * z);
+          }
+          continue;
+        }
         if (ut) {
           ctx.drawImage(usprites[ut], sx - HW * z, sy - BH * z, TW * z, (TH + BH) * z);
           if (previewTint && previewTint.get(i) === "del") drawTileSprite(delSprite, sx, sy, z);
@@ -1733,7 +1869,7 @@ button { font: inherit; color: inherit; }
       for (let y = U.y0; y < U.y1; y++) {
         for (let x = U.x0; x < U.x1; x++) {
           const i = idx(x, y);
-          const b = zone[i] ? bld[i] : 0, ut = util[i];
+          const b = zone[i] ? bld[i] : 0, ut = util[i] === PART ? 0 : util[i];
           if (!b && !ut) continue;
           const needE = b && !powered[i], needW = b && !watered[i], off = ut && !powered[i];
           if (!needE && !needW && !off) continue;
@@ -1862,17 +1998,19 @@ button { font: inherit; color: inherit; }
   const CARCOL = ["#d9d9d9", "#2f2f33", "#b3392f", "#2f5fa3", "#e3dccb", "#5a6b7a", "#e3b341", "#3f7d5a"];
   const RSPEED = { 1: 2, 2: 3, 3: 4.2, 4: 6.5 };
   function spawnCar() {
-    if (!lastBuilt.length) return;
-    const b = lastBuilt[(Math.random() * lastBuilt.length) | 0];
+    const bus = busStops.length > 0 && Math.random() < 0.22;
+    if (!bus && !lastBuilt.length) return;
+    const b = bus ? busStops[(Math.random() * busStops.length) | 0] : lastBuilt[(Math.random() * lastBuilt.length) | 0];
     let t = accessRoad(b % N, (b / N) | 0);
     const path = [];
     let guard = 0;
     while (t >= 0 && guard++ < 500) { path.push(t); t = par[t]; }
     if (!path.length || path[path.length - 1] !== rootIdx) return;
-    for (let x = hwy.x - 1; x >= 0; x--) path.push(idx(x, hwy.y));
+    if (!bus) for (let x = hwy.x - 1; x >= 0; x--) path.push(idx(x, hwy.y));
+    if (path.length < 2) return;
     if (Math.random() < 0.5) path.reverse();
-    const col = CARCOL[(Math.random() * CARCOL.length) | 0];
-    cars.push({ path, k: 0, t: 0, col, top: shade(col, 0.25) });
+    const col = bus ? "#1f6fb5" : CARCOL[(Math.random() * CARCOL.length) | 0];
+    cars.push({ path, k: 0, t: 0, col, top: shade(col, bus ? 0.6 : 0.25), bus });
   }
   function updateCars(dt) {
     if (!speed || reduceMotion) return;
@@ -1904,9 +2042,10 @@ button { font: inherit; color: inherit; }
       const qx = ax + 0.5 + dx * c.t - dy * 0.14, qy = ay + 0.5 + dy * c.t + dx * 0.14;
       const g = gridPoint(qx, qy);
       if (g.x < -20 || g.x > vw + 20 || g.y < -20 || g.y > vh + 20) continue;
-      ctx.fillStyle = "rgba(0,0,0,0.3)"; quad4(qx, qy, dx, dy, 0.15, 0.075, -1 * z);
-      ctx.fillStyle = c.col; quad4(qx, qy, dx, dy, 0.14, 0.065, 1.5 * z);
-      ctx.fillStyle = c.top; quad4(qx, qy, dx, dy, 0.07, 0.055, 3.6 * z);
+      const L = c.bus ? 1.8 : 1;
+      ctx.fillStyle = "rgba(0,0,0,0.3)"; quad4(qx, qy, dx, dy, 0.15 * L, 0.075, -1 * z);
+      ctx.fillStyle = c.col; quad4(qx, qy, dx, dy, 0.14 * L, 0.065, (c.bus ? 2.6 : 1.5) * z);
+      ctx.fillStyle = c.top; quad4(qx, qy, dx, dy, (c.bus ? 0.13 : 0.07) * L, 0.055, (c.bus ? 4.4 : 3.6) * z);
     }
   }
   function tick() {
@@ -1938,20 +2077,30 @@ button { font: inherit; color: inherit; }
     }
     // 2. Anläggningar matar sitt vägnät
     const capEl = new Float32Array(nc), capWa = new Float32Array(nc);
+    let depots = 0;
+    const stops = [];
     let elCap = 0, waCap = 0, elUse = 0, waUse = 0, lackEl = 0, lackWa = 0;
     for (let y = U.y0; y < U.y1; y++) {
       for (let x = U.x0; x < U.x1; x++) {
         const i = idx(x, y), ut = util[i];
         if (!ut) continue;
+        if (ut === PART) { powered[i] = 1; continue; }
         utilUp += UUP[ut];
-        const c = netOf(x, y, true);
+        let c = netOf(x, y, true);
+        if (c < 0 && isBig(ut)) c = Math.max(netOf(x + 1, y, true), netOf(x, y + 1, true), netOf(x + 1, y + 1, true));
         powered[i] = c >= 0 ? 1 : 0;
         if (c < 0) continue;
         capEl[c] += UTIL[ut].el; capWa[c] += UTIL[ut].wa;
         elCap += UTIL[ut].el; waCap += UTIL[ut].wa;
-        if (ut >= 5) stamp(cov[ut - 5], x, y, SR[ut]);
+        if (ut === 14) depots++;
+        else if (ut === 13) stops.push(i);
+        else if (ut >= 5) stamp(cov[covIx(ut)], x + (isBig(ut) ? 1 : 0), y + (isBig(ut) ? 1 : 0), SR[ut]);
       }
     }
+    // Busshållplatser är i drift så långt depåerna räcker
+    const activeStops = Math.min(stops.length, depots * STOPS_PER_DEPOT);
+    stops.forEach((i, k) => { if (k < activeStops) stamp(cov[6], i % N, (i / N) | 0, SR[13]); else powered[i] = 0; });
+    busStops = stops.slice(0, activeStops);
     // 3. Byggnader förbrukar
     let pop = 0, cj = 0, ij = 0, changed = false;
     const empty = { 1: [], 2: [], 3: [] }, built = [];
@@ -1974,12 +2123,12 @@ button { font: inherit; color: inherit; }
           const ar = accessRoad(x, y);
           const jam = ar >= 0 ? Math.min(1, routeCong[ar]) : 0;
           let hs;
-          if (z === 1) hs = 45 + (dens[i] === 1 ? 6 : 0) + 10 * cov[0][i] + 10 * cov[1][i] + 12 * cov[2][i] + 12 * cov[3][i] + 10 * cov[4][i] - (taxes[1] - 9) * 2;
-          else hs = 50 + 20 * cov[0][i] + 20 * cov[1][i] - (taxes[z] - 9);
+          if (z === 1) hs = 45 + (dens[i] === 1 ? 6 : 0) + 10 * cov[0][i] + 10 * cov[1][i] + 12 * cov[2][i] + 12 * cov[3][i] + 10 * cov[4][i] + 8 * cov[5][i] + 4 * cov[6][i] - (taxes[1] - 9) * 2;
+          else hs = 50 + 20 * cov[0][i] + 20 * cov[1][i] + 5 * cov[5][i] - (taxes[z] - 9);
           hs -= (pe && pw ? 0 : 30) + jam * 20;
           happy[i] = clamp(Math.round(hs), 0, 100);
           if (z === 1) { hSum += happy[i] * cap; hW += cap; }
-          if (ar >= 0) load[ar] += cap * TRIP[z];
+          if (ar >= 0) load[ar] += cap * TRIP[z] * (cov[6][i] ? 0.6 : 1);
           if (pe && pw) lack[i] = 0; else if (run && lack[i] < 250) lack[i]++;
         } else if (!road[i] && netOf(x, y, false) >= 0) empty[z].push(i);
       }
@@ -2258,8 +2407,19 @@ button { font: inherit; color: inherit; }
       }
       p.cost = UCOST[utilType];
       if (!err && !freeMoney && p.cost > money) err = broke();
-      p.error = err; p.tiles.push({ i }); p.count = 1;
-      previewTint.set(i, err ? "bad" : "ok");
+      const big = isBig(utilType);
+      const cells = big ? [[0, 0], [1, 0], [0, 1], [1, 1]] : [[0, 0]];
+      if (!err && big) for (const [dx, dy] of cells) {
+        const qx = t.x + dx, qy = t.y + dy;
+        if (!inU(qx, qy) || type[idx(qx, qy)] === WATER || road[idx(qx, qy)] || util[idx(qx, qy)]) err = "Behöver 2 × 2 lediga rutor på land.";
+      }
+      p.error = err; p.count = 1;
+      cells.forEach(([dx, dy], k) => {
+        const qx = t.x + dx, qy = t.y + dy;
+        if (qx >= N || qy >= N) return;
+        p.tiles.push({ i: idx(qx, qy), part: k > 0 });
+        previewTint.set(idx(qx, qy), err ? "bad" : "ok");
+      });
       if (err) showStatus(err, 0, true);
       else showStatus(hasRoadNear(t.x, t.y) ? `${UTIL[utilType].name} · ${fmt(p.cost)}` : `${UTIL[utilType].name} · ${fmt(p.cost)} · Ingen väg inom två rutor`);
       plan = p; dirty = true;
@@ -2288,6 +2448,7 @@ button { font: inherit; color: inherit; }
         let err = null;
         if (fixed[i]) continue;
         if (!inU(s.x, s.y)) err = "Låst område. Bygg inom ditt område.";
+        else if (util[i] >= 10) err = "Här står en byggnad. Riv den först.";
         else if (type[i] === WATER) {
           if (s.ax === 0 || s.ax === 3) err = "Broar måste vara raka. Dra över vattnet.";
           else if (road[i] && axis[i] && axis[i] !== s.ax) err = "Två broar kan inte korsa varandra.";
@@ -2312,9 +2473,12 @@ button { font: inherit; color: inherit; }
       for (const s of path) {
         const i = idx(s.x, s.y);
         if (!inU(s.x, s.y) || fixed[i] || !(road[i] || zone[i] || util[i])) continue;
-        p.tiles.push({ i });
+        for (const j of bigCells(s.x, s.y) || [i]) {
+          if (previewTint.has(j)) continue;
+          p.tiles.push({ i: j });
+          previewTint.set(j, "del");
+        }
         if (road[i]) preview.set(i, 0);
-        previewTint.set(i, "del");
       }
       p.count = p.tiles.length;
       p.cost = p.count * RAZE_COST;
@@ -2343,7 +2507,7 @@ button { font: inherit; color: inherit; }
         zone[i] = 0; bld[i] = 0; util[i] = 0;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
       } else if (kind === "util") {
-        util[i] = utilType; zone[i] = 0; bld[i] = 0; powered[i] = 1;
+        util[i] = t.part ? PART : utilType; zone[i] = 0; bld[i] = 0; dens[i] = 0; powered[i] = 1;
         if (trees[i]) { trees[i] = null; cleared[i] = 1; }
       } else if (kind === "zone") {
         if (zone[i] !== zoneType) bld[i] = 0;
@@ -2805,7 +2969,7 @@ button { font: inherit; color: inherit; }
           if (road[i]) { if (road[i] >= 2 && ((x + y) & 1) === 0) put(x + 0.5, y + 0.5, 3 * z, 26 * z); continue; }
           const b = zone[i] ? bld[i] : 0;
           if (b) { if (powered[i]) put(x + 0.5, y + 0.5, GLOW_H[b] * z, (24 + 9 * b) * z); }
-          else if (util[i] && util[i] !== 9) put(x + 0.5, y + 0.5, 12 * z, 30 * z);
+          else if (util[i] && util[i] !== 9 && util[i] !== 10 && util[i] !== PART) put(x + 0.5, y + 0.5, 12 * z, 30 * z);
         }
       }
       if (z >= 0.4) for (const c of cars) {
@@ -2959,9 +3123,10 @@ button { font: inherit; color: inherit; }
       text = fixed[i] ? "Härifrån kommer nya invånare och företag. Anslut ditt vägnät till motorvägens slut. Den kan inte rivas." : R.text;
       col = R.surf;
     } else if (util[i]) {
-      const K = UTIL[util[i]];
+      const ui = util[i] === PART ? (bigCells(t.x, t.y) || [i])[0] : i;
+      const K = UTIL[util[ui]] || UTIL[9];
       title = K.name;
-      text = K.text + (powered[i] ? "" : " Inte ansluten: bygg en väg inom två rutor.");
+      text = K.text + (powered[ui] ? "" : util[ui] === 13 && accessRoad(t.x, t.y) >= 0 ? ` Ur drift: det behövs en bussdepå per ${STOPS_PER_DEPOT} hållplatser.` : " Inte ansluten: bygg en väg inom två rutor.");
       col = K.col || (K.el ? "#e8c84a" : "#5fb2e8");
     } else if (zone[i]) {
       const Z = ZONE[zone[i]];
@@ -2973,6 +3138,7 @@ button { font: inherit; color: inherit; }
         if (miss.length) text += ` Saknar: ${miss.join(", ")}.`;
         const ar = accessRoad(t.x, t.y);
         if (ar >= 0 && routeCong[ar] > 0) text += " Köer på vägen hit.";
+        if (cov[6][i]) text += " Buss i närheten.";
       } else {
         title = `${Z.empty}, ${DENS[dens[i] || 3]}`;
         text = emptyReason(t.x, t.y);
