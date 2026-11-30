@@ -1,10 +1,11 @@
 // Hem, laginställning, nytt block, blocköversikt och "Inför passet".
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { SPACES } from '../domain/alloc'
 import { findDrill } from '../domain/bank'
 import { AGES, FORMATS, FORMAT_LIST, SENIOR_AGE, ageLabel, formatForAge } from '../domain/formats'
-import { LEVEL_LABEL, buildSession, formatName, levelFor } from '../domain/planner'
+import { sameSource, whenLabel } from '../domain/plan'
+import { LEVEL_LABEL, buildSession, formatName, keptDrills, levelFor } from '../domain/planner'
 import { THEME_BY_ID, themesFor } from '../domain/themes'
 import type { Format, SessionCtx, SpaceId, ThemeId } from '../domain/types'
 import { blockProgress, defaultInput, isFinished, type Block, type LastInput, type Store, type TeamCfg } from '../store'
@@ -145,7 +146,7 @@ function BlockCard({ block }: { block: Block }) {
   )
 }
 
-export function Home({ store }: { store: Store }) {
+export function Home({ store, top }: { store: Store; top?: ReactNode }) {
   const team = store.state.team as TeamCfg
   const active = store.state.blocks.filter((b) => !isFinished(b))
   const finished = store.state.blocks.filter(isFinished)
@@ -172,6 +173,7 @@ export function Home({ store }: { store: Store }) {
       />
       <main>
         {store.saveFailed && <p className="warn">Det gick inte att spara på enheten. Kontrollera att webbläsaren inte är i privat läge.</p>}
+        {top}
         {active.length === 0 ? (
           <div className="empty">
             <h2>Inget block igång</h2>
@@ -345,6 +347,7 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
           <ol className="session-list">
             {block.sessions.map((s, i) => {
               const state = s.done ? 'done' : i === p.next ? 'next' : 'later'
+              const planned = store.state.planned.find((x) => sameSource(x.source, { kind: 'block', blockId: block.id, index: i }))
               const names = (['skill', 'game'] as const).map((k) => findDrill(s.session?.slots.find((x) => x.slot === k)?.drillId ?? s.plan.drills[k])?.name).filter(Boolean)
               return (
                 <li key={i} className={`card session-item is-${state}`}>
@@ -353,6 +356,7 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
                     {s.done ? <Pill tone="green">Klart · {fmtDate(s.done.at)}</Pill> : state === 'next' ? <Pill tone="yellow">Nästa</Pill> : <Pill tone="muted">Kommande</Pill>}
                   </div>
                   <p className="muted">{LEVEL_LABEL[s.plan.level]}</p>
+                  {planned && !s.done && <p className="planned-when">Planerat {whenLabel(planned).toLowerCase()}</p>}
                   <p className="look">Titta extra efter: {theme.lookFor[s.plan.level - 1]}</p>
                   <p className="drill-names">{names.join(' · ')}</p>
                   {s.done && (
@@ -375,6 +379,11 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
                     {state === 'later' && (
                       <button type="button" className="btn btn-ghost" onClick={() => go(`block/${block.id}/${i}/infor`)}>
                         Kör det här passet nu
+                      </button>
+                    )}
+                    {state !== 'done' && !planned && (
+                      <button type="button" className="btn btn-ghost" onClick={() => go(`plan/ny/block/${block.id}/${i}`)}>
+                        Planera på datum
                       </button>
                     )}
                   </div>
@@ -479,7 +488,8 @@ export function Prep({ store, block, index }: { store: Store; block: Block; inde
   const create = () => {
     const ctx: SessionCtx = { age: block.age, format: block.format, players: inp.players, goalkeepers: gks, coaches: inp.coaches, space: inp.space, minutes: inp.minutes }
     const options = { prehab: inp.options.prehab && canPrehab, gkMoment: inp.options.gkMoment && gks > 0, fys: inp.options.fys && canFys }
-    const session = buildSession(stored.plan, block.theme, ctx, options, `${block.id}-${index}`)
+    // Övningar som redan är valda för passet behålls när förutsättningarna ändras.
+    const session = buildSession(stored.plan, block.theme, ctx, options, `${block.id}-${index}`, keptDrills(stored.session))
     store.setSession(block.id, index, session, { ...inp, goalkeepers: gks })
     go(`block/${block.id}/${index}`, true)
   }

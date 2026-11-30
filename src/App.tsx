@@ -4,6 +4,7 @@ import { About, Bank, DrillPreview } from './ui/bank'
 import { go, useRoute } from './ui/common'
 import { Editor } from './ui/editor'
 import { OwnDetail, OwnEditor, OwnPrep, OwnReview, OwnSessionView } from './ui/own'
+import { PlanNew, PlannedReview, PlannedRun, PlannedView, Upcoming } from './ui/plan'
 import { ReviewView, RunView, SessionView } from './ui/session'
 import { BlockView, Home, NewBlock, Prep, TeamSetup } from './ui/views'
 
@@ -27,6 +28,19 @@ export default function App() {
     if (b === 'ny') return <Editor key="ny" store={store} />
     if (b && c === 'redigera') return <Editor key={b} store={store} id={b} />
     return b ? <DrillPreview key={b} store={store} id={b} /> : <Bank store={store} />
+  }
+  if (a === 'plan') {
+    // plan/ny kan följas av ett förvalt pass, t.ex. plan/ny/eget/<id> eller plan/ny/block/<id>/<nr>.
+    const preset = route.slice(2).join('/')
+    if (b === 'ny') return <PlanNew key={preset} store={store} preset={preset || undefined} />
+    const plan = store.state.planned.find((x) => x.id === b)
+    if (!plan) return <Redirect to="" />
+    const src = plan.source
+    if (src.kind === 'block') return <Redirect to={`block/${src.blockId}/${src.index}`} />
+    if (!store.state.own.some((o) => o.id === src.ownId)) return <Redirect to="" />
+    if (c === 'kor') return <PlannedRun key={plan.id} store={store} plan={plan} />
+    if (c === 'klart') return <PlannedReview store={store} plan={plan} />
+    return <PlannedView key={plan.id} store={store} plan={plan} />
   }
   if (a === 'eget') {
     if (b === 'ny') return <OwnEditor key="ny" store={store} />
@@ -56,5 +70,5 @@ export default function App() {
     if (d === 'klart') return <ReviewView store={store} block={block} index={index} />
     return <SessionView store={store} block={block} index={index} />
   }
-  return <Home store={store} />
+  return <Home store={store} top={<Upcoming store={store} />} />
 }

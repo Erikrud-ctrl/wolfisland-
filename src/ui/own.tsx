@@ -34,7 +34,7 @@ function nextPhase(moments: OwnMoment[]): Phase | 'alla' {
   return 'alla'
 }
 
-function previewCtx(team: TeamCfg, inp: LastInput, minutes: number): SessionCtx {
+export function previewCtx(team: TeamCfg, inp: LastInput, minutes: number): SessionCtx {
   return {
     age: team.age,
     format: team.format,
@@ -46,7 +46,7 @@ function previewCtx(team: TeamCfg, inp: LastInput, minutes: number): SessionCtx 
   }
 }
 
-const ISSUE_TEXT = {
+export const ISSUE_TEXT = {
   saknas: 'Övningen finns inte längre i banken',
   'for-fa': 'Går inte att genomföra med så här många spelare',
 } as const
@@ -328,6 +328,9 @@ export function OwnDetail({ store, pass }: { store: Store; pass: StoredOwn }) {
         <div className="row">
           <button type="button" className="btn btn-primary" onClick={() => go(pass.session ? `eget/${pass.id}/pass` : `eget/${pass.id}/infor`)}>
             {pass.session ? 'Öppna passet' : 'Inför passet'}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => go(`plan/ny/eget/${pass.id}`)}>
+            Planera på datum
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => go(`eget/${pass.id}/redigera`)}>
             Redigera

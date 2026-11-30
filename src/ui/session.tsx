@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SPACES } from '../domain/alloc'
 import { LEVEL_LABEL, SLOT_LABEL, builtGk, builtSlots, equipmentList, swapSlot, type BuiltSlot, type Session } from '../domain/planner'
+import { sameSource } from '../domain/plan'
 import { THEME_BY_ID } from '../domain/themes'
 import { findDrill } from '../domain/bank'
 import type { Block, Store } from '../store'
 import { Pill, Section, TopBar, fmtClock, go } from './common'
 import { DrillView } from './DrillView'
+import { PlanDateCard } from './PlanDateCard'
 
 export function ctxLine(s: Session): string {
   const c = s.ctx
@@ -108,6 +110,7 @@ export function SessionView({ store, block, index }: { store: Store; block: Bloc
   const session = stored.session as Session
   const theme = THEME_BY_ID[block.theme]
   const base = `block/${block.id}/${index}`
+  const planned = store.state.planned.find((x) => sameSource(x.source, { kind: 'block', blockId: block.id, index }))
 
   const swap = (i: number) => {
     const slot = session.slots[i]
@@ -142,6 +145,7 @@ export function SessionView({ store, block, index }: { store: Store; block: Bloc
     <>
       <TopBar title={theme.name} sub={`Pass ${index + 1} av ${block.sessions.length} · ${LEVEL_LABEL[stored.plan.level]}`} backTo={`block/${block.id}`} />
       <main className="has-footer">
+        {planned && !stored.done && <PlanDateCard store={store} plan={planned} />}
         <div className="card summary-card">
           <p className="ctx">{ctxLine(session)}</p>
           {!stored.done && (

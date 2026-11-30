@@ -1663,3 +1663,49 @@ fieldset.field {
 .row-links .link {
   flex: none;
 }
+
+/* ---------- Planering ---------- */
+
+.upcoming .when {
+  font-size: 0.74rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-weight: 800;
+  color: var(--green);
+}
+
+.upcoming.is-today {
+  border-color: var(--yellow);
+  border-width: 2px;
+}
+
+.upcoming.is-past .when {
+  color: var(--danger);
+}
+
+.plan-card {
+  border-color: var(--yellow);
+}
+
+.plan-card .card-head {
+  justify-content: flex-start;
+  gap: 10px;
+}
+
+.planned-when {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--green);
+}
+
+.theme:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+input[type='date'].text-input,
+input[type='time'].text-input {
+  min-height: 52px;
+  appearance: none;
+  -webkit-appearance: none;
+}

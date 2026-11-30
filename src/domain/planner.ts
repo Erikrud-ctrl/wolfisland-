@@ -207,8 +207,12 @@ export function alternatives(session: Session, slot: SlotId, theme: ThemeId, lev
   return rank(pool, level, used, seed, theme)
 }
 
-/** Sätt ihop dagens pass utifrån blockets plan och ifyllda förutsättningar. */
-export function buildSession(plan: SessionPlan, theme: ThemeId, ctx: SessionCtx, options: SessionOptions, seed: string): Session {
+/**
+ * Sätt ihop dagens pass utifrån blockets plan och ifyllda förutsättningar.
+ * `keep` är övningar från en tidigare uppställning av samma pass: de behålls när de går att genomföra,
+ * så att tränarens egna byten ligger kvar när antalet spelare ändras.
+ */
+export function buildSession(plan: SessionPlan, theme: ThemeId, ctx: SessionCtx, options: SessionOptions, seed: string, keep: Partial<Record<SlotId, string>> = {}): Session {
   // Extramoment som inte finns för åldern tar ingen tid från passet.
   const has = (phase: Phase) => candidates(phase, theme, ctx.age).some((d) => feasible(d, ctx))
   const opts: SessionOptions = { ...options, prehab: options.prehab && has('prehab'), fys: options.fys && has('fys') }
@@ -237,13 +241,14 @@ export function buildSession(plan: SessionPlan, theme: ThemeId, ctx: SessionCtx,
     let swappedFrom: string | undefined
     if (slot === 'prehab' || slot === 'fys' || slot === 'gk') {
       const list = alternatives(session, slot, theme, 1, taken, seed + slot)
+      const kept = list.find((d) => d.id === keep[slot])
       if (!list[0]) {
         lost += minutes
         continue
       }
-      drillId = list[0].id
+      drillId = (kept ?? list[0]).id
     } else {
-      drillId = plan.drills[slot]
+      drillId = keep[slot] ?? plan.drills[slot]
       const def = findDrill(drillId)
       const c = slotCtx(session, slot)
       // En övning som har dolts eller tagits bort sedan blocket planerades byts ut.
@@ -296,6 +301,13 @@ export interface BuiltSlot {
   slot: Slot
   def: DrillDef
   setup: Setup
+}
+
+/** Övningarna i en befintlig uppställning, för att kunna behålla dem när passet byggs om. */
+export function keptDrills(session: Session | undefined): Partial<Record<SlotId, string>> {
+  const out: Partial<Record<SlotId, string>> = {}
+  for (const s of session?.slots ?? []) out[s.slot] = s.drillId
+  return out
 }
 
 export function builtSlots(session: Session): BuiltSlot[] {

@@ -12,6 +12,7 @@ Träningsplanering för Wargöns IK. En webbapp för mobilen som bygger träning
 - **Favoriter och dolda övningar.** Favoriter väljs i första hand när de passar passets steg. Dolda övningar väljs aldrig.
 - **Egna övningar.** Välj en mall (smålagsspel, bollinnehav, rondo, duell, avslut m.fl.), ställ in upplägget och skriv egna instruktioner. Övningen får animerad skiss och skalas som de inbyggda.
 - **Egna pass.** Bygg ett fristående pass från noll: lägg till moment, välj övning ur banken med filter, sätt minuter per moment och spara passet som mall. Inför varje körning fylls antal spelare i och lagindelning och mått räknas om.
+- **Planera i förväg.** Lägg ett eget pass eller ett pass i ett block på ett datum med förväntat antal spelare. Startsidan visar kommande pass, och material och lagindelning syns direkt. På plats ändras antalet och allt räknas om, medan valda övningar ligger kvar.
 - **Vid planen.** Tidtagning per moment med ljudsignal, och en kort utvärdering efter passet som sparas i blockets historik.
 
 Allt sparas lokalt på enheten. Appen fungerar utan täckning när den har öppnats en gång och kan läggas på hemskärmen.
@@ -37,6 +38,7 @@ npm run build     # bygger till dist/
 | `src/domain/bank.ts` | Den aktiva banken: inbyggda och egna övningar, favoriter och dolda |
 | `src/domain/templates.ts` | Mallarna som egna övningar byggs från |
 | `src/domain/own.ts` | Egna pass: mall, tider och vad som hoppas över med dagens förutsättningar |
+| `src/domain/plan.ts` | Planering på datum: datumhantering och sortering av kommande pass |
 | `src/domain/planner.ts` | Blockplanering, tidsfördelning, byte av övning, materiallista |
 | `src/ui/` | Skärmarna och den animerade planskissen |
 
