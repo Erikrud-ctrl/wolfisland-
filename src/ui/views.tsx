@@ -1,10 +1,11 @@
 // Hem, laginställning, nytt block, blocköversikt och "Inför passet".
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { SPACES } from '../domain/alloc'
 import { findDrill } from '../domain/bank'
 import { AGES, FORMATS, FORMAT_LIST, SENIOR_AGE, ageLabel, formatForAge } from '../domain/formats'
-import { LEVEL_LABEL, buildSession, formatName, levelFor } from '../domain/planner'
+import { sameSource, whenLabel } from '../domain/plan'
+import { LEVEL_LABEL, buildSession, formatName, keptDrills, levelFor } from '../domain/planner'
 import { THEME_BY_ID, themesFor } from '../domain/themes'
 import type { Format, SessionCtx, SpaceId, ThemeId } from '../domain/types'
 import { blockProgress, defaultInput, isFinished, type Block, type LastInput, type Store, type TeamCfg } from '../store'
@@ -145,10 +146,11 @@ function BlockCard({ block }: { block: Block }) {
   )
 }
 
-export function Home({ store }: { store: Store }) {
+export function Home({ store, top }: { store: Store; top?: ReactNode }) {
   const team = store.state.team as TeamCfg
   const active = store.state.blocks.filter((b) => !isFinished(b))
   const finished = store.state.blocks.filter(isFinished)
+  const own = store.state.own
   return (
     <>
       <TopBar
@@ -171,6 +173,7 @@ export function Home({ store }: { store: Store }) {
       />
       <main>
         {store.saveFailed && <p className="warn">Det gick inte att spara på enheten. Kontrollera att webbläsaren inte är i privat läge.</p>}
+        {top}
         {active.length === 0 ? (
           <div className="empty">
             <h2>Inget block igång</h2>
@@ -193,6 +196,44 @@ export function Home({ store }: { store: Store }) {
             ))}
           </Section>
         )}
+
+        <Section
+          title="Egna pass"
+          aside={
+            own.length > 0 ? (
+              <button type="button" className="link" onClick={() => go('eget/ny')}>
+                Bygg nytt
+              </button>
+            ) : undefined
+          }
+        >
+          {own.length === 0 ? (
+            <button type="button" className="card nav-card" onClick={() => go('eget/ny')}>
+              <span>
+                <b>Bygg eget pass</b>
+                <small>Välj moment, övningar och tid själv och spara passet som mall</small>
+              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
+          ) : (
+            own.map((o) => (
+              <button type="button" key={o.id} className="card nav-card" onClick={() => go(`eget/${o.id}`)}>
+                <span>
+                  <b>{o.name}</b>
+                  <small>
+                    {o.moments.length} moment · {o.minutes} min
+                    {o.session ? ' · förberett' : o.runs[0] ? ` · senast ${fmtDate(o.runs[0].at)}` : ''}
+                  </small>
+                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ))
+          )}
+        </Section>
 
         <button type="button" className="card nav-card" onClick={() => go('ovningar')}>
           <span>
@@ -306,6 +347,7 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
           <ol className="session-list">
             {block.sessions.map((s, i) => {
               const state = s.done ? 'done' : i === p.next ? 'next' : 'later'
+              const planned = store.state.planned.find((x) => sameSource(x.source, { kind: 'block', blockId: block.id, index: i }))
               const names = (['skill', 'game'] as const).map((k) => findDrill(s.session?.slots.find((x) => x.slot === k)?.drillId ?? s.plan.drills[k])?.name).filter(Boolean)
               return (
                 <li key={i} className={`card session-item is-${state}`}>
@@ -314,6 +356,7 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
                     {s.done ? <Pill tone="green">Klart · {fmtDate(s.done.at)}</Pill> : state === 'next' ? <Pill tone="yellow">Nästa</Pill> : <Pill tone="muted">Kommande</Pill>}
                   </div>
                   <p className="muted">{LEVEL_LABEL[s.plan.level]}</p>
+                  {planned && !s.done && <p className="planned-when">Planerat {whenLabel(planned).toLowerCase()}</p>}
                   <p className="look">Titta extra efter: {theme.lookFor[s.plan.level - 1]}</p>
                   <p className="drill-names">{names.join(' · ')}</p>
                   {s.done && (
@@ -338,7 +381,15 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
                         Kör det här passet nu
                       </button>
                     )}
+                    {state !== 'done' && !planned && (
+                      <button type="button" className="btn btn-ghost" onClick={() => go(`plan/ny/block/${block.id}/${i}`)}>
+                        Planera på datum
+                      </button>
+                    )}
                   </div>
+                  <button type="button" className="link" onClick={() => go(`eget/ny/fran/${block.id}/${i}`)}>
+                    Kopiera till eget pass
+                  </button>
                 </li>
               )
             })}
@@ -379,6 +430,41 @@ export function BlockView({ store, block }: { store: Store; block: Block }) {
 
 const SPACE_ORDER: SpaceId[] = ['hel11', 'halv11', 'kvart11', 'plan5', 'hall']
 
+/** Vilka som är på plats och vilken yta som finns. Delas av blockens pass och egna pass. */
+export function Attendance({ inp, set, format }: { inp: LastInput; set: (patch: Partial<LastInput>) => void; format: Format }) {
+  const f = FORMATS[format]
+  const gkMax = Math.min(4, Math.max(0, inp.players - 2))
+  const gks = Math.min(inp.goalkeepers, gkMax)
+  const ratio = inp.players / Math.max(1, inp.coaches)
+  return (
+    <>
+    <Section title="Vilka är på plats?">
+      <div className="card form-card">
+        <Stepper label="Spelare" hint="Alla på plats, även målvakter" value={inp.players} min={2} max={40} onChange={(v) => set({ players: v })} />
+        <Stepper label="Varav målvakter" hint="Som står i mål i dag" value={gks} min={0} max={gkMax} onChange={(v) => set({ goalkeepers: v })} />
+        <Stepper label="Tränare" hint={`SvFF: en ledare per ${f.perCoach} spelare`} value={inp.coaches} min={1} max={6} onChange={(v) => set({ coaches: v })} />
+      </div>
+      {ratio > f.perCoach + 2 && <p className="hint">Ni är {Math.round(ratio)} spelare per tränare. Appen håller nere antalet ytor så att du hinner se alla – ta gärna hjälp av en förälder.</p>}
+      {inp.players < 4 && <p className="warn">Minst fyra spelare behövs för att bygga ett pass.</p>}
+    </Section>
+
+    <Section title="Yta">
+      <div className="option-list" role="radiogroup" aria-label="Tillgänglig yta">
+        {SPACE_ORDER.map((id) => (
+          <button key={id} type="button" role="radio" aria-checked={inp.space === id} className={`option${inp.space === id ? ' is-on' : ''}`} onClick={() => set({ space: id })}>
+            <span>{SPACES[id].name}</span>
+            <small>
+              ca {SPACES[id].l} × {SPACES[id].w} m
+            </small>
+          </button>
+        ))}
+      </div>
+    </Section>
+
+    </>
+  )
+}
+
 export function Prep({ store, block, index }: { store: Store; block: Block; index: number }) {
   const team = store.state.team as TeamCfg
   const stored = block.sessions[index]
@@ -401,12 +487,12 @@ export function Prep({ store, block, index }: { store: Store; block: Block; inde
   const canPrehab = block.age >= 10
   const canFys = block.age >= 15
   const tooFew = inp.players < 4
-  const ratio = inp.players / Math.max(1, inp.coaches)
 
   const create = () => {
     const ctx: SessionCtx = { age: block.age, format: block.format, players: inp.players, goalkeepers: gks, coaches: inp.coaches, space: inp.space, minutes: inp.minutes }
     const options = { prehab: inp.options.prehab && canPrehab, gkMoment: inp.options.gkMoment && gks > 0, fys: inp.options.fys && canFys }
-    const session = buildSession(stored.plan, block.theme, ctx, options, `${block.id}-${index}`)
+    // Övningar som redan är valda för passet behålls när förutsättningarna ändras.
+    const session = buildSession(stored.plan, block.theme, ctx, options, `${block.id}-${index}`, keptDrills(stored.session))
     store.setSession(block.id, index, session, { ...inp, goalkeepers: gks })
     go(`block/${block.id}/${index}`, true)
   }
@@ -415,28 +501,7 @@ export function Prep({ store, block, index }: { store: Store; block: Block; inde
     <>
       <TopBar title="Inför passet" sub={`${theme.name} · pass ${index + 1} av ${block.sessions.length}`} backTo={`block/${block.id}`} />
       <main className="has-footer">
-        <Section title="Vilka är på plats?">
-          <div className="card form-card">
-            <Stepper label="Spelare" hint="Alla på plats, även målvakter" value={inp.players} min={2} max={40} onChange={(v) => set({ players: v })} />
-            <Stepper label="Varav målvakter" hint="Som står i mål i dag" value={gks} min={0} max={gkMax} onChange={(v) => set({ goalkeepers: v })} />
-            <Stepper label="Tränare" hint={`SvFF: en ledare per ${f.perCoach} spelare`} value={inp.coaches} min={1} max={6} onChange={(v) => set({ coaches: v })} />
-          </div>
-          {ratio > f.perCoach + 2 && <p className="hint">Ni är {Math.round(ratio)} spelare per tränare. Appen håller nere antalet ytor så att du hinner se alla – ta gärna hjälp av en förälder.</p>}
-          {tooFew && <p className="warn">Minst fyra spelare behövs för att bygga ett pass.</p>}
-        </Section>
-
-        <Section title="Yta">
-          <div className="option-list" role="radiogroup" aria-label="Tillgänglig yta">
-            {SPACE_ORDER.map((id) => (
-              <button key={id} type="button" role="radio" aria-checked={inp.space === id} className={`option${inp.space === id ? ' is-on' : ''}`} onClick={() => set({ space: id })}>
-                <span>{SPACES[id].name}</span>
-                <small>
-                  ca {SPACES[id].l} × {SPACES[id].w} m
-                </small>
-              </button>
-            ))}
-          </div>
-        </Section>
+        <Attendance inp={inp} set={set} format={block.format} />
 
         <Section title="Tid">
           <div className="card form-card">

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { setBank } from './domain/bank'
 import { FORMATS } from './domain/formats'
+import type { OwnPass } from './domain/own'
+import { sameSource, type PlannedBase, type PlanSource } from './domain/plan'
 import { planBlock, type Session, type SessionOptions, type SessionPlan } from './domain/planner'
 import { toDrillDef, type CustomDrill } from './domain/templates'
 import type { Format, SpaceId, ThemeId } from './domain/types'
@@ -35,6 +37,24 @@ export interface Block {
   sessions: StoredSession[]
 }
 
+/** Ett genomfört eget pass. */
+export interface OwnRun extends Review {
+  players: number
+}
+
+/** Ett eget pass så som det sparas: mallen, dagens uppställning om passet är förberett, och historiken. */
+export interface StoredOwn extends OwnPass {
+  session?: Session
+  runs: OwnRun[]
+}
+
+/** Ett pass som är planerat på ett datum, med det antal spelare som förväntas. */
+export interface Planned extends PlannedBase {
+  input: LastInput
+  /** Kort anteckning till passet, t.ex. vad som ska tas med. Saknas i äldre sparad data. */
+  note?: string
+}
+
 export interface LastInput {
   players: number
   goalkeepers: number
@@ -55,11 +75,15 @@ export interface AppState {
   favorites: string[]
   /** Id på övningar som aldrig ska väljas. */
   hidden: string[]
+  /** Tränarens egna pass. */
+  own: StoredOwn[]
+  /** Pass som är planerade på ett datum. */
+  planned: Planned[]
 }
 
 const KEY = 'wik-traning-v1'
 
-const EMPTY: AppState = { v: 1, team: null, blocks: [], last: null, custom: [], favorites: [], hidden: [] }
+const EMPTY: AppState = { v: 1, team: null, blocks: [], last: null, custom: [], favorites: [], hidden: [], own: [], planned: [] }
 
 function load(): AppState {
   try {
@@ -74,6 +98,8 @@ function load(): AppState {
         custom: Array.isArray(parsed.custom) ? parsed.custom : [],
         favorites: Array.isArray(parsed.favorites) ? parsed.favorites : [],
         hidden: Array.isArray(parsed.hidden) ? parsed.hidden : [],
+        own: Array.isArray(parsed.own) ? parsed.own : [],
+        planned: Array.isArray(parsed.planned) ? parsed.planned : [],
       }
     }
   } catch {
@@ -131,6 +157,15 @@ export interface Store {
   toggleHidden: (id: string) => void
   saveCustom: (drill: CustomDrill) => void
   deleteCustom: (id: string) => void
+  saveOwn: (pass: OwnPass) => void
+  deleteOwn: (id: string) => void
+  setOwnSession: (id: string, session: Session, input: LastInput) => void
+  finishOwn: (id: string, review: Review) => void
+  addPlanned: (plan: Planned) => void
+  updatePlanned: (id: string, patch: Partial<Pick<Planned, 'date' | 'time' | 'input' | 'note'>>) => void
+  deletePlanned: (id: string) => void
+  /** Avsluta ett planerat eget pass: genomförandet sparas på passet och planeringen tas bort. */
+  finishPlanned: (id: string, review: Review) => void
   reset: () => void
 }
 
@@ -172,11 +207,15 @@ export function useStore(): Store {
       setState((p) => ({ ...p, blocks: [block, ...p.blocks] }))
       return block
     },
-    deleteBlock: (id) => setState((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id) })),
+    deleteBlock: (id) => setState((p) => ({ ...p, blocks: p.blocks.filter((b) => b.id !== id), planned: p.planned.filter((x) => !(x.source.kind === 'block' && x.source.blockId === id)) })),
     setSession: (blockId, index, session, input) => mapSession(blockId, index, (s) => ({ ...s, session }), () => ({ last: input })),
     updateSession: (blockId, index, session) => mapSession(blockId, index, (s) => ({ ...s, session })),
     clearSession: (blockId, index) => mapSession(blockId, index, (s) => ({ plan: s.plan })),
-    finishSession: (blockId, index, review) => mapSession(blockId, index, (s) => ({ ...s, done: review })),
+    finishSession: (blockId, index, review) => {
+      const src: PlanSource = { kind: 'block', blockId, index }
+      // Ett genomfört pass försvinner från planeringen.
+      mapSession(blockId, index, (s) => ({ ...s, done: review }), (p) => ({ planned: p.planned.filter((x) => !sameSource(x.source, src)) }))
+    },
     toggleFavorite: (id) =>
       setState((p) => ({
         ...p,
@@ -211,7 +250,37 @@ export function useStore(): Store {
           ...b,
           sessions: b.sessions.map((s) => (!s.done && s.session?.slots.some((x) => x.drillId === id) ? { plan: s.plan } : s)),
         })),
+        // Egna pass tappar momentet med den borttagna övningen.
+        own: p.own.map((o) => (o.moments.some((m) => m.drillId === id) ? { ...o, moments: o.moments.filter((m) => m.drillId !== id), session: undefined } : o)),
       })),
+    saveOwn: (pass) =>
+      setState((p) => {
+        const prev = p.own.find((o) => o.id === pass.id)
+        // En ändrad mall gör en redan förberedd uppställning inaktuell.
+        const next: StoredOwn = { ...pass, runs: prev?.runs ?? [] }
+        return { ...p, own: prev ? p.own.map((o) => (o.id === pass.id ? next : o)) : [next, ...p.own] }
+      }),
+    deleteOwn: (id) => setState((p) => ({ ...p, own: p.own.filter((o) => o.id !== id), planned: p.planned.filter((x) => !(x.source.kind === 'own' && x.source.ownId === id)) })),
+    setOwnSession: (id, session, input) => setState((p) => ({ ...p, last: input, own: p.own.map((o) => (o.id === id ? { ...o, session } : o)) })),
+    finishOwn: (id, review) =>
+      setState((p) => ({
+        ...p,
+        own: p.own.map((o) => (o.id === id ? { ...o, session: undefined, runs: [{ ...review, players: o.session?.ctx.players ?? 0 }, ...o.runs] } : o)),
+      })),
+    addPlanned: (plan) => setState((p) => ({ ...p, planned: [...p.planned, plan], last: plan.input })),
+    updatePlanned: (id, patch) => setState((p) => ({ ...p, planned: p.planned.map((x) => (x.id === id ? { ...x, ...patch } : x)), ...(patch.input ? { last: patch.input } : {}) })),
+    deletePlanned: (id) => setState((p) => ({ ...p, planned: p.planned.filter((x) => x.id !== id) })),
+    finishPlanned: (id, review) =>
+      setState((p) => {
+        const plan = p.planned.find((x) => x.id === id)
+        if (!plan || plan.source.kind !== 'own') return p
+        const ownId = plan.source.ownId
+        return {
+          ...p,
+          planned: p.planned.filter((x) => x.id !== id),
+          own: p.own.map((o) => (o.id === ownId ? { ...o, runs: [{ ...review, players: plan.input.players }, ...o.runs] } : o)),
+        }
+      }),
     reset: () => setState(EMPTY),
   }
 }

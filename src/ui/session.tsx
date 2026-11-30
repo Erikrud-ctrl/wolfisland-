@@ -1,15 +1,17 @@
 // Passet: översikt, genomförande med tidtagning och utvärdering.
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { SPACES } from '../domain/alloc'
-import { LEVEL_LABEL, SLOT_LABEL, builtGk, builtSlots, equipmentList, swapSlot, type Session } from '../domain/planner'
+import { LEVEL_LABEL, SLOT_LABEL, builtGk, builtSlots, equipmentList, swapSlot, type BuiltSlot, type Session } from '../domain/planner'
+import { sameSource } from '../domain/plan'
 import { THEME_BY_ID } from '../domain/themes'
 import { findDrill } from '../domain/bank'
 import type { Block, Store } from '../store'
 import { Pill, Section, TopBar, fmtClock, go } from './common'
 import { DrillView } from './DrillView'
+import { PlanDateCard } from './PlanDateCard'
 
-function ctxLine(s: Session): string {
+export function ctxLine(s: Session): string {
   const c = s.ctx
   const parts = [`${c.players} spelare`]
   if (c.goalkeepers) parts.push(`${c.goalkeepers} ${c.goalkeepers === 1 ? 'målvakt' : 'målvakter'}`)
@@ -19,16 +21,96 @@ function ctxLine(s: Session): string {
 
 // ---------- Översikt ----------
 
-export function SessionView({ store, block, index }: { store: Store; block: Block; index: number }) {
-  const stored = block.sessions[index]
-  const session = stored.session as Session
-  const theme = THEME_BY_ID[block.theme]
+/** Materiallista och alla moment i ett pass. Används både för blockens pass och egna pass. */
+export function SessionBody({ session, actions }: { session: Session; actions?: (b: BuiltSlot, i: number) => ReactNode }) {
   const built = useMemo(() => builtSlots(session), [session])
   const gk = useMemo(() => builtGk(session), [session])
   const equip = useMemo(() => equipmentList(session), [session])
   const [open, setOpen] = useState<number | 'gk' | null>(null)
   // Starttid för varje moment räknat från passets början.
   const starts = built.map((_, i) => built.slice(0, i).reduce((sum, b) => sum + b.slot.minutes, 0))
+  return (
+    <>
+    <Section title="Material">
+      <ul className="equip">
+        {equip.map((e) => (
+          <li key={e.id}>
+            <b>{e.count}</b>
+            {e.label.toLowerCase()}
+          </li>
+        ))}
+      </ul>
+    </Section>
+
+    <Section title="Passet" aside={<span className="muted">{session.pauses} min för samlingar och vätska</span>}>
+      <ol className="slots">
+        {built.map((b, i) => {
+          const from = starts[i]
+          const isOpen = open === i
+          const swappedName = b.slot.swappedFrom ? findDrill(b.slot.swappedFrom)?.name : null
+          return (
+            <li key={i} className={`card slot${isOpen ? ' is-open' : ''}`}>
+              <button type="button" className="slot-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : i)}>
+                <span className="slot-time">
+                  <b>{b.slot.minutes}</b>
+                  <small>min</small>
+                </span>
+                <span className="slot-main">
+                  <small>
+                    {SLOT_LABEL[b.slot.slot]} · från {from} min
+                  </small>
+                  <b>{b.def.name}</b>
+                  <span>{b.setup.summary}</span>
+                </span>
+                <svg viewBox="0 0 24 24" aria-hidden="true" className="chev">
+                  <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+              {swappedName && <p className="swap-note">Bytt från ”{swappedName}” som inte går att genomföra med dagens förutsättningar.</p>}
+              {isOpen && (
+                <div className="slot-body">
+                  <DrillView def={b.def} setup={b.setup} minutes={b.slot.minutes} age={session.ctx.age} showGk={session.ctx.goalkeepers > 0} />
+                  {actions?.(b, i)}
+                </div>
+              )}
+              {b.slot.slot === 'skill' && gk && (
+                <div className={`gk-card${open === 'gk' ? ' is-open' : ''}`}>
+                  <button type="button" className="slot-head" aria-expanded={open === 'gk'} onClick={() => setOpen(open === 'gk' ? null : 'gk')}>
+                    <span className="slot-time gk">
+                      <b>MV</b>
+                    </span>
+                    <span className="slot-main">
+                      <small>Samtidigt – målvakterna</small>
+                      <b>{gk.def.name}</b>
+                      <span>{gk.setup.summary}</span>
+                    </span>
+                    <svg viewBox="0 0 24 24" aria-hidden="true" className="chev">
+                      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                  {open === 'gk' && (
+                    <div className="slot-body">
+                      <DrillView def={gk.def} setup={gk.setup} minutes={b.slot.minutes} age={session.ctx.age} />
+                    </div>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ol>
+    </Section>
+
+    </>
+  )
+}
+
+export function SessionView({ store, block, index }: { store: Store; block: Block; index: number }) {
+  const stored = block.sessions[index]
+  const session = stored.session as Session
+  const theme = THEME_BY_ID[block.theme]
+  const base = `block/${block.id}/${index}`
+  const planned = store.state.planned.find((x) => sameSource(x.source, { kind: 'block', blockId: block.id, index }))
 
   const swap = (i: number) => {
     const slot = session.slots[i]
@@ -36,112 +118,53 @@ export function SessionView({ store, block, index }: { store: Store; block: Bloc
     store.updateSession(block.id, index, swapSlot(session, i, block.theme, level, `${block.id}-${index}`))
   }
 
+  const actions = (b: BuiltSlot, i: number) =>
+    !stored.done && b.slot.slot !== 'prehab' ? (
+          <div className="row">
+            <button type="button" className="btn btn-ghost" onClick={() => swap(i)}>
+              Byt övning
+            </button>
+            <button type="button" className={`btn btn-ghost${store.state.favorites.includes(b.def.id) ? ' is-fav' : ''}`} aria-pressed={store.state.favorites.includes(b.def.id)} onClick={() => store.toggleFavorite(b.def.id)}>
+              {store.state.favorites.includes(b.def.id) ? '★ Favorit' : '☆ Favorit'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => {
+                // Dölj övningen för framtiden och byt direkt till nästa alternativ.
+                swap(i)
+                store.toggleHidden(b.def.id)
+              }}
+            >
+              Dölj och byt
+            </button>
+          </div>
+    ) : null
+
   return (
     <>
       <TopBar title={theme.name} sub={`Pass ${index + 1} av ${block.sessions.length} · ${LEVEL_LABEL[stored.plan.level]}`} backTo={`block/${block.id}`} />
       <main className="has-footer">
+        {planned && !stored.done && <PlanDateCard store={store} plan={planned} />}
         <div className="card summary-card">
           <p className="ctx">{ctxLine(session)}</p>
-          {!stored.done && (
-            <button type="button" className="link" onClick={() => go(`block/${block.id}/${index}/infor`)}>
-              Ändra förutsättningar
+          <div className="row row-links">
+            {!stored.done && (
+              <button type="button" className="link" onClick={() => go(`${base}/infor`)}>
+                Ändra förutsättningar
+              </button>
+            )}
+            <button type="button" className="link" onClick={() => go(`eget/ny/fran/${block.id}/${index}`)}>
+              Kopiera till eget pass
             </button>
-          )}
+          </div>
           <p className="look">
             <b>Titta extra efter i dag</b>
             {theme.lookFor[stored.plan.level - 1]}
           </p>
         </div>
 
-        <Section title="Material">
-          <ul className="equip">
-            {equip.map((e) => (
-              <li key={e.id}>
-                <b>{e.count}</b>
-                {e.label.toLowerCase()}
-              </li>
-            ))}
-          </ul>
-        </Section>
-
-        <Section title="Passet" aside={<span className="muted">{session.pauses} min för samlingar och vätska</span>}>
-          <ol className="slots">
-            {built.map((b, i) => {
-              const from = starts[i]
-              const isOpen = open === i
-              const swappedName = b.slot.swappedFrom ? findDrill(b.slot.swappedFrom)?.name : null
-              return (
-                <li key={b.slot.slot} className={`card slot${isOpen ? ' is-open' : ''}`}>
-                  <button type="button" className="slot-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : i)}>
-                    <span className="slot-time">
-                      <b>{b.slot.minutes}</b>
-                      <small>min</small>
-                    </span>
-                    <span className="slot-main">
-                      <small>
-                        {SLOT_LABEL[b.slot.slot]} · från {from} min
-                      </small>
-                      <b>{b.def.name}</b>
-                      <span>{b.setup.summary}</span>
-                    </span>
-                    <svg viewBox="0 0 24 24" aria-hidden="true" className="chev">
-                      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                  {swappedName && <p className="swap-note">Bytt från ”{swappedName}” som inte går att genomföra med dagens förutsättningar.</p>}
-                  {isOpen && (
-                    <div className="slot-body">
-                      <DrillView def={b.def} setup={b.setup} minutes={b.slot.minutes} age={session.ctx.age} showGk={session.ctx.goalkeepers > 0} />
-                      {!stored.done && b.slot.slot !== 'prehab' && (
-                        <div className="row">
-                          <button type="button" className="btn btn-ghost" onClick={() => swap(i)}>
-                            Byt övning
-                          </button>
-                          <button type="button" className={`btn btn-ghost${store.state.favorites.includes(b.def.id) ? ' is-fav' : ''}`} aria-pressed={store.state.favorites.includes(b.def.id)} onClick={() => store.toggleFavorite(b.def.id)}>
-                            {store.state.favorites.includes(b.def.id) ? '★ Favorit' : '☆ Favorit'}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() => {
-                              // Dölj övningen för framtiden och byt direkt till nästa alternativ.
-                              swap(i)
-                              store.toggleHidden(b.def.id)
-                            }}
-                          >
-                            Dölj och byt
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {b.slot.slot === 'skill' && gk && (
-                    <div className={`gk-card${open === 'gk' ? ' is-open' : ''}`}>
-                      <button type="button" className="slot-head" aria-expanded={open === 'gk'} onClick={() => setOpen(open === 'gk' ? null : 'gk')}>
-                        <span className="slot-time gk">
-                          <b>MV</b>
-                        </span>
-                        <span className="slot-main">
-                          <small>Samtidigt – målvakterna</small>
-                          <b>{gk.def.name}</b>
-                          <span>{gk.setup.summary}</span>
-                        </span>
-                        <svg viewBox="0 0 24 24" aria-hidden="true" className="chev">
-                          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                      {open === 'gk' && (
-                        <div className="slot-body">
-                          <DrillView def={gk.def} setup={gk.setup} minutes={b.slot.minutes} age={session.ctx.age} />
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </li>
-              )
-            })}
-          </ol>
-        </Section>
+        <SessionBody session={session} actions={actions} />
 
         <div className="card ask-card">
           <Pill tone="yellow">Samling efter passet</Pill>
@@ -155,10 +178,10 @@ export function SessionView({ store, block, index }: { store: Store; block: Bloc
           </button>
         ) : (
           <div className="row">
-            <button type="button" className="btn btn-primary" onClick={() => go(`block/${block.id}/${index}/kor`)}>
+            <button type="button" className="btn btn-primary" onClick={() => go(`${base}/kor`)}>
               Starta passet
             </button>
-            <button type="button" className="btn btn-ghost" onClick={() => go(`block/${block.id}/${index}/klart`)}>
+            <button type="button" className="btn btn-ghost" onClick={() => go(`${base}/klart`)}>
               Klart
             </button>
           </div>
@@ -198,9 +221,8 @@ function beep(): void {
   }
 }
 
-export function RunView({ block, index }: { block: Block; index: number }) {
-  const stored = block.sessions[index]
-  const session = stored.session as Session
+/** Kör ett pass moment för moment. `base` är adressen till passets översikt. */
+export function RunView({ session, base }: { session: Session; base: string }) {
   const built = useMemo(() => builtSlots(session), [session])
   const gk = useMemo(() => builtGk(session), [session])
   const [i, setI] = useState(0)
@@ -280,14 +302,14 @@ export function RunView({ block, index }: { block: Block; index: number }) {
   return (
     <div className="run">
       <header className="run-top">
-        <button type="button" className="icon-btn" onClick={() => go(`block/${block.id}/${index}`)} aria-label="Tillbaka till passet">
+        <button type="button" className="icon-btn" onClick={() => go(base)} aria-label="Tillbaka till passet">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
         <div className="run-steps" aria-label={`Moment ${i + 1} av ${built.length}`}>
           {built.map((b, k) => (
-            <span key={b.slot.slot} className={k < i ? 'is-done' : k === i ? 'is-cur' : ''} style={{ flexGrow: b.slot.minutes }} />
+            <span key={k} className={k < i ? 'is-done' : k === i ? 'is-cur' : ''} style={{ flexGrow: b.slot.minutes }} />
           ))}
         </div>
       </header>
@@ -357,7 +379,7 @@ export function RunView({ block, index }: { block: Block; index: number }) {
             Föregående
           </button>
           {last ? (
-            <button type="button" className="btn btn-primary" onClick={() => go(`block/${block.id}/${index}/klart`)}>
+            <button type="button" className="btn btn-primary" onClick={() => go(`${base}/klart`)}>
               Avsluta passet
             </button>
           ) : (
@@ -375,20 +397,35 @@ export function RunView({ block, index }: { block: Block; index: number }) {
 
 const RATING_TEXT = ['', 'Fungerade inte', 'Trögt', 'Okej', 'Bra', 'Riktigt bra']
 
-export function ReviewView({ store, block, index }: { store: Store; block: Block; index: number }) {
-  const stored = block.sessions[index]
-  const theme = THEME_BY_ID[block.theme]
-  const [rating, setRating] = useState(stored.done?.rating ?? 4)
-  const [note, setNote] = useState(stored.done?.note ?? '')
-  const isLast = block.sessions.every((s, i) => i === index || s.done)
+export function ReviewForm({
+  sub,
+  backTo,
+  question,
+  hint,
+  initial,
+  saveLabel,
+  onSave,
+}: {
+  sub: string
+  backTo: string
+  question?: string
+  hint?: string
+  initial?: { rating: number; note: string }
+  saveLabel: string
+  onSave: (rating: number, note: string) => void
+}) {
+  const [rating, setRating] = useState(initial?.rating ?? 4)
+  const [note, setNote] = useState(initial?.note ?? '')
   return (
     <>
-      <TopBar title="Efter passet" sub={`${theme.name} · pass ${index + 1} av ${block.sessions.length}`} backTo={`block/${block.id}/${index}`} />
+      <TopBar title="Efter passet" sub={sub} backTo={backTo} />
       <main className="has-footer">
-        <div className="card ask-card">
-          <Pill tone="yellow">Fråga spelarna</Pill>
-          <p>{theme.question}</p>
-        </div>
+        {question && (
+          <div className="card ask-card">
+            <Pill tone="yellow">Fråga spelarna</Pill>
+            <p>{question}</p>
+          </div>
+        )}
         <Section title="Hur gick passet?">
           <div className="rating" role="radiogroup" aria-label="Betyg">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -401,21 +438,34 @@ export function ReviewView({ store, block, index }: { store: Store; block: Block
         </Section>
         <Section title="Anteckning">
           <textarea className="text-input" rows={5} value={note} maxLength={600} placeholder="Vad fungerade? Vad tar vi med oss till nästa pass?" onChange={(e) => setNote(e.target.value)} aria-label="Anteckning efter passet" />
-          <p className="hint">Syntes temat i spelet? Titta extra efter: {theme.lookFor[stored.plan.level - 1].toLowerCase()}.</p>
+          {hint && <p className="hint">{hint}</p>}
         </Section>
       </main>
       <footer className="footer-bar">
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => {
-            store.finishSession(block.id, index, { at: new Date().toISOString(), rating, note: note.trim() })
-            go(isLast ? '' : `block/${block.id}`, true)
-          }}
-        >
-          {isLast ? 'Spara och avsluta blocket' : 'Spara passet'}
+        <button type="button" className="btn btn-primary" onClick={() => onSave(rating, note.trim())}>
+          {saveLabel}
         </button>
       </footer>
     </>
+  )
+}
+
+export function ReviewView({ store, block, index }: { store: Store; block: Block; index: number }) {
+  const stored = block.sessions[index]
+  const theme = THEME_BY_ID[block.theme]
+  const isLast = block.sessions.every((s, i) => i === index || s.done)
+  return (
+    <ReviewForm
+      sub={`${theme.name} · pass ${index + 1} av ${block.sessions.length}`}
+      backTo={`block/${block.id}/${index}`}
+      question={theme.question}
+      hint={`Syntes temat i spelet? Titta extra efter: ${theme.lookFor[stored.plan.level - 1].toLowerCase()}.`}
+      initial={stored.done}
+      saveLabel={isLast ? 'Spara och avsluta blocket' : 'Spara passet'}
+      onSave={(rating, note) => {
+        store.finishSession(block.id, index, { at: new Date().toISOString(), rating, note })
+        go(isLast ? '' : `block/${block.id}`, true)
+      }}
+    />
   )
 }
