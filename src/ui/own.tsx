@@ -1,6 +1,6 @@
 // Egna pass: bygg ett pass från noll, spara det som mall och kör det med dagens förutsättningar.
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { activeDrills, findDrill } from '../domain/bank'
 import { buildSetup } from '../domain/build'
 import { FORMATS } from '../domain/formats'
@@ -10,6 +10,8 @@ import { THEME_BY_ID, themesFor } from '../domain/themes'
 import type { DrillDef, Phase, SessionCtx, ThemeId } from '../domain/types'
 import { defaultInput, newId, type LastInput, type Store, type StoredOwn, type TeamCfg } from '../store'
 import { Pill, Section, Stepper, TopBar, fmtDate, go } from './common'
+import { DrillView } from './DrillView'
+import { PitchThumb } from './Pitch'
 import { ReviewForm, SessionBody, ctxLine } from './session'
 import { Attendance } from './views'
 
@@ -51,6 +53,55 @@ export const ISSUE_TEXT = {
   'for-fa': 'Går inte att genomföra med så här många spelare',
 } as const
 
+// ---------- Visa en övning innan den väljs ----------
+
+function DrillScreen({ title, sub, def, ctx, onBack, footer }: { title: string; sub: string; def: DrillDef; ctx: SessionCtx; onBack: () => void; footer: ReactNode }) {
+  const setup = buildSetup(def, ctx)
+  return (
+    <>
+      <header className="topbar">
+        <button type="button" className="icon-btn" onClick={onBack} aria-label="Tillbaka">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
+        <div className="topbar-text">
+          <h1>{title}</h1>
+          <p>{sub}</p>
+        </div>
+      </header>
+      <main className="has-footer">
+        <div className="pills">
+          {def.themes.map((t) => (
+            <Pill key={t} tone="green">
+              {THEME_BY_ID[t].name}
+            </Pill>
+          ))}
+          {def.phase !== 'warmup' && def.phase !== 'match' && <Pill tone="muted">Steg {def.level}</Pill>}
+        </div>
+        {setup ? (
+          <div className="card slot-body">
+            <DrillView def={def} setup={setup} age={ctx.age} showGk={ctx.goalkeepers > 0} />
+          </div>
+        ) : (
+          <>
+            <p className="warn">Övningen går inte att genomföra med {ctx.players} spelare{def.phase === 'gk' ? ' utan målvakt' : ''}. Väljer du den ändå hoppas momentet över de dagar ni är så få.</p>
+            <div className="card">
+              <p className="drill-purpose">{def.purpose}</p>
+              <ol className="steps">
+                {def.steps.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ol>
+            </div>
+          </>
+        )}
+      </main>
+      <footer className="footer-bar">{footer}</footer>
+    </>
+  )
+}
+
 // ---------- Välj övning ----------
 
 function Picker({ store, ctx, initialPhase, onPick, onClose }: { store: Store; ctx: SessionCtx; initialPhase: Phase | 'alla'; onPick: (d: DrillDef) => void; onClose: () => void }) {
@@ -58,6 +109,9 @@ function Picker({ store, ctx, initialPhase, onPick, onClose }: { store: Store; c
   const [phase, setPhase] = useState<Phase | 'alla'>(initialPhase)
   const [theme, setTheme] = useState<ThemeId | 'alla'>('alla')
   const [show, setShow] = useState<'alla' | 'favoriter' | 'egna'>('alla')
+  // Övningen som visas i sin helhet innan den väljs, och var i listan tränaren var.
+  const [preview, setPreview] = useState<DrillDef | null>(null)
+  const scroll = useRef(0)
   const { favorites, custom } = store.state
   const list = useMemo(() => {
     const fav = new Set(favorites)
@@ -72,6 +126,40 @@ function Picker({ store, ctx, initialPhase, onPick, onClose }: { store: Store; c
       // Favoriter och egna övningar överst, i övrigt bankens ordning.
       .sort((a, b) => Number(b.fav || b.own) - Number(a.fav || a.own))
   }, [favorites, custom, team.age, phase, theme, show, ctx])
+
+  const open = (d: DrillDef) => {
+    scroll.current = window.scrollY
+    setPreview(d)
+    window.scrollTo(0, 0)
+  }
+  const backToList = () => {
+    setPreview(null)
+    // Tillbaka till samma ställe i listan.
+    requestAnimationFrame(() => window.scrollTo(0, scroll.current))
+  }
+
+  if (preview) {
+    return (
+      <DrillScreen
+        title={preview.name}
+        sub={`${PHASE_LABEL[preview.phase]} · visas för ${ctx.players} spelare`}
+        def={preview}
+        ctx={ctx}
+        onBack={backToList}
+        footer={
+          <div className="row">
+            <button type="button" className="btn btn-primary" onClick={() => onPick(preview)}>
+              Välj den här
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={backToList}>
+              Tillbaka till listan
+            </button>
+          </div>
+        }
+      />
+    )
+  }
+
   return (
     <>
       <header className="topbar">
@@ -122,7 +210,7 @@ function Picker({ store, ctx, initialPhase, onPick, onClose }: { store: Store; c
         <ul className="bank-list">
           {list.map(({ d, fav, own, setup }) => (
             <li key={d.id}>
-              <button type="button" className={`card pick${setup ? '' : ' is-off'}`} onClick={() => onPick(d)}>
+              <button type="button" className={`card pick${setup ? '' : ' is-off'}`} onClick={() => open(d)}>
                 <small>
                   {fav ? '★ ' : ''}
                   {own ? 'Egen · ' : ''}
@@ -153,6 +241,9 @@ export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: str
   const [moments, setMoments] = useState<OwnMoment[]>(existing?.moments ?? draft?.moments ?? [])
   const [players, setPlayers] = useState(base.players)
   const [picker, setPicker] = useState<null | { replace?: string }>(null)
+  // Momentet vars övning visas i sin helhet.
+  const [viewing, setViewing] = useState<string | null>(null)
+  const scroll = useRef(0)
   const [tried, setTried] = useState(false)
 
   const ctx = useMemo(() => previewCtx(team, { ...base, players }, minutes), [team, base, players, minutes])
@@ -180,6 +271,48 @@ export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: str
       return next
     })
 
+  const restore = () => requestAnimationFrame(() => window.scrollTo(0, scroll.current))
+  const openView = (mid: string) => {
+    scroll.current = window.scrollY
+    setViewing(mid)
+    window.scrollTo(0, 0)
+  }
+  const openPicker = (replace?: string) => {
+    if (!viewing) scroll.current = window.scrollY
+    setViewing(null)
+    setPicker({ replace })
+    window.scrollTo(0, 0)
+  }
+
+  const viewed = viewing ? moments.find((m) => m.id === viewing) : undefined
+  const viewedDef = viewed ? findDrill(viewed.drillId) : undefined
+  if (viewed && viewedDef) {
+    const nr = moments.indexOf(viewed) + 1
+    const close = () => {
+      setViewing(null)
+      restore()
+    }
+    return (
+      <DrillScreen
+        title={viewedDef.name}
+        sub={`Moment ${nr} av ${moments.length} · ${viewed.minutes} min`}
+        def={viewedDef}
+        ctx={ctx}
+        onBack={close}
+        footer={
+          <div className="row">
+            <button type="button" className="btn btn-primary" onClick={close}>
+              Tillbaka till passet
+            </button>
+            <button type="button" className="btn btn-ghost" onClick={() => openPicker(viewed.id)}>
+              Byt övning
+            </button>
+          </div>
+        }
+      />
+    )
+  }
+
   if (picker) {
     const replacing = picker.replace ? moments.find((m) => m.id === picker.replace) : undefined
     const replacingPhase = replacing ? findDrill(replacing.drillId)?.phase : undefined
@@ -188,11 +321,17 @@ export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: str
         store={store}
         ctx={ctx}
         initialPhase={replacingPhase ?? nextPhase(moments)}
-        onClose={() => setPicker(null)}
+        onClose={() => {
+          setPicker(null)
+          restore()
+        }}
         onPick={(d) => {
           if (replacing) update(replacing.id, { drillId: d.id })
           else setMoments((cur) => [...cur, { id: newId(), drillId: d.id, minutes: DEFAULT_MINUTES[d.phase] }])
           setPicker(null)
+          // Ett nytt moment hamnar sist: visa slutet av listan. Vid byte: tillbaka till samma ställe.
+          if (replacing) restore()
+          else requestAnimationFrame(() => window.scrollTo(0, document.documentElement.scrollHeight))
         }}
       />
     )
@@ -250,13 +389,21 @@ export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: str
               const issue = momentIssue(m, ctx)
               return (
                 <li key={m.id} className={`card moment${issue ? ' has-issue' : ''}`}>
-                  <button type="button" className="moment-main" onClick={() => setPicker({ replace: m.id })} aria-label={`Byt övning: ${def?.name ?? 'saknas'}`}>
-                    <small>
-                      {i + 1}. {def ? SLOT_LABEL[slotFor(def)] : 'Moment'}
-                    </small>
-                    <b>{def?.name ?? 'Borttagen övning'}</b>
-                    <span>{issue ? ISSUE_TEXT[issue] : setup?.summary}</span>
-                  </button>
+                  <div className="moment-top">
+                    <button type="button" className="moment-main" onClick={() => (def ? openView(m.id) : openPicker(m.id))} aria-label={def ? `Visa övningen ${def.name}` : 'Välj en ny övning'}>
+                      {setup && <PitchThumb scene={setup.scene} />}
+                      <span className="moment-text">
+                        <small>
+                          {i + 1}. {def ? SLOT_LABEL[slotFor(def)] : 'Moment'}
+                        </small>
+                        <b>{def?.name ?? 'Borttagen övning'}</b>
+                        <span>{issue ? ISSUE_TEXT[issue] : setup?.summary}</span>
+                      </span>
+                    </button>
+                    <button type="button" className="moment-swap" onClick={() => openPicker(m.id)} aria-label={`Byt övning: ${def?.name ?? 'saknas'}`}>
+                      Byt
+                    </button>
+                  </div>
                   <div className="moment-ctl">
                     <div className="mini-stepper" role="group" aria-label={`Minuter för ${def?.name ?? 'momentet'}`}>
                       <button type="button" onClick={() => update(m.id, { minutes: Math.max(1, m.minutes - 1) })} aria-label="Minska med en minut">
@@ -295,7 +442,7 @@ export function OwnEditor({ store, id, draft, backTo }: { store: Store; id?: str
               )
             })}
           </ol>
-          <button type="button" className="btn btn-ghost btn-wide" onClick={() => setPicker({})}>
+          <button type="button" className="btn btn-ghost btn-wide" onClick={() => openPicker()}>
             + Lägg till moment
           </button>
           {moments.length > 0 &&
@@ -333,8 +480,11 @@ export function OwnFromBlock({ store, blockId, index }: { store: Store; blockId:
 // ---------- Översikt över ett eget pass ----------
 
 export function OwnDetail({ store, pass }: { store: Store; pass: StoredOwn }) {
+  const team = store.state.team as TeamCfg
   const [confirm, setConfirm] = useState(false)
   const total = ownTotal(pass)
+  // Skisserna visas för det antal spelare som senast angavs.
+  const ctx = previewCtx(team, store.state.last ?? defaultInput(team), pass.minutes)
   return (
     <>
       <TopBar title={pass.name} sub={`Eget pass · ${pass.moments.length} moment · ${pass.minutes} min`} backTo="" />
@@ -355,8 +505,10 @@ export function OwnDetail({ store, pass }: { store: Store; pass: StoredOwn }) {
           <ol className="plain-list">
             {pass.moments.map((m, i) => {
               const def = findDrill(m.drillId)
+              const setup = def ? buildSetup(def, ctx) : null
               return (
                 <li key={m.id} className="card moment-row">
+                  {setup && <PitchThumb scene={setup.scene} />}
                   <span className="slot-time">
                     <b>{m.minutes}</b>
                     <small>min</small>
