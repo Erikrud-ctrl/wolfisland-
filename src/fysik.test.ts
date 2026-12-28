@@ -31,6 +31,20 @@ describe('däckkurvan', () => {
   })
 })
 
+describe('nitro', () => {
+  it('ger extra fart, tar slut och fylls på igen', () => {
+    const [utan, med] = [provbana(BILAR[0]), provbana(BILAR[0])]
+    for (const p of [utan, med]) p.kor(1, {})
+    utan.kor(3, { gas: 1 })
+    med.kor(3, { gas: 1, nitro: true })
+    expect(med.bil.fart).toBeGreaterThan(utan.bil.fart + 5)
+    med.kor(2, { gas: 1, nitro: true })
+    expect(med.bil.nitro).toBeLessThan(0.05)
+    med.kor(15, {})
+    expect(med.bil.nitro).toBe(1)
+  })
+})
+
 describe.each(BILAR)('$namn', (m) => {
   it('står stilla på hjulen', () => {
     const { bil, kor } = provbana(m)

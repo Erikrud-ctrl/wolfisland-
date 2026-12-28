@@ -5,6 +5,7 @@ export type Handling = 'aterstall' | 'kamera' | 'ljud' | 'meny'
 const HALL: Record<string, string> = {
   KeyW: 'gas', ArrowUp: 'gas', KeyS: 'broms', ArrowDown: 'broms',
   KeyA: 'vanster', ArrowLeft: 'vanster', KeyD: 'hoger', ArrowRight: 'hoger', Space: 'handbroms',
+  ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro',
 }
 const TRYCK: Record<string, Handling> = { KeyR: 'aterstall', KeyC: 'kamera', KeyM: 'ljud', Escape: 'meny' }
 
@@ -77,6 +78,7 @@ export class Styrning {
     u.broms = mot(u.broms, this.nere('broms') ? 1 : 0, 3.4, 9)
     u.ratt = (this.nere('vanster') ? 1 : 0) - (this.nere('hoger') ? 1 : 0)
     u.handbroms = this.nere('handbroms')
+    u.nitro = this.nere('nitro')
     return u
   }
 }

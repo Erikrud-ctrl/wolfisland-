@@ -134,7 +134,7 @@ export class Plat {
       const r = Math.hypot(s - axel, y - m.hjulradie) - m.hjulradie - 0.055
       bage = Math.max(bage, Math.exp(-((r / (this.retro ? 0.045 : 0.085)) ** 2)))
     }
-    inat -= (this.retro ? 0.014 : 0.026) * bage
+    inat -= (this.retro ? 0.014 : m.vinge ? 0.05 : 0.026) * bage
     if (this.retro && (s < 0.6 || s > L - 0.6)) inat -= 0.028 * band
     const kaross = snitt(ds, a - this.planbredd(s) + inat, this.retro ? 0.035 : 0.06)
 

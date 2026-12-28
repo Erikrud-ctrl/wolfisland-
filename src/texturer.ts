@@ -57,76 +57,101 @@ function flackar(g: CanvasRenderingContext2D, s: number, antal: number, farger: 
 }
 
 export function asfalt() {
-  const s = 512
+  const s = 1024
   const { c, g } = duk(s, s)
-  g.fillStyle = '#5b5c5e'
+  g.fillStyle = '#6a625b'
   g.fillRect(0, 0, s, s)
-  flackar(g, s, 40, ['rgba(20,20,22,.16)', 'rgba(190,188,180,.10)'], 30, 130, 3)
+  flackar(g, s, 60, ['rgba(40,34,30,.13)', 'rgba(170,156,140,.11)', 'rgba(60,64,74,.10)'], 50, 240, 3)
   const r = slumpare(5)
-  for (let i = 0; i < 9000; i++) {
-    g.fillStyle = r() > 0.5 ? `rgba(200,198,190,${r() * 0.35})` : `rgba(15,15,18,${r() * 0.45})`
-    g.fillRect(r() * s, r() * s, 1 + r() * 1.6, 1 + r() * 1.6)
+  for (let i = 0; i < 26000; i++) {
+    g.fillStyle = r() > 0.5 ? `rgba(205,192,174,${r() * 0.2})` : `rgba(28,24,22,${r() * 0.26})`
+    g.fillRect(r() * s, r() * s, 1 + r() * 1.7, 1 + r() * 1.7)
   }
-  g.strokeStyle = 'rgba(25,25,28,.55)'
-  for (let i = 0; i < 5; i++) {
-    let x = r() * s
-    let y = r() * s
-    g.lineWidth = 0.8 + r()
-    g.beginPath()
-    g.moveTo(x, y)
-    for (let j = 0; j < 12; j++) g.lineTo((x += (r() - 0.5) * 34), (y += (r() - 0.35) * 26))
-    g.stroke()
+  // Lagningar i en något annan ton, med tätad skarv
+  for (let i = 0; i < 3; i++) {
+    const [x, y, b, h] = [60 + r() * 700, 60 + r() * 700, 90 + r() * 150, 70 + r() * 120]
+    g.fillStyle = `rgba(48,43,40,${0.1 + r() * 0.1})`
+    g.fillRect(x, y, b, h)
+    g.strokeStyle = 'rgba(30,26,24,.35)'
+    g.lineWidth = 2
+    g.strokeRect(x, y, b, h)
   }
-  brus(g, s, s, 26)
+  // Sprickor med grenar
+  const spricka = (x: number, y: number, v: number, n: number, b: number) => {
+    for (let j = 0; j < n; j++) {
+      v += (r() - 0.5) * 0.9
+      const l = 8 + r() * 20
+      const [x2, y2] = [x + Math.cos(v) * l, y + Math.sin(v) * l]
+      g.strokeStyle = 'rgba(26,21,19,.72)'
+      g.lineWidth = b * (1 - (j / n) * 0.7) * (0.7 + r() * 0.6)
+      g.beginPath()
+      g.moveTo(x, y)
+      g.lineTo(x2, y2)
+      g.stroke()
+      if (b > 1.6 && r() > 0.86) spricka(x2, y2, v + (r() > 0.5 ? 0.9 : -0.9), 7, b * 0.55)
+      ;[x, y] = [x2, y2]
+    }
+  }
+  g.lineCap = 'round'
+  for (let i = 0; i < 4; i++) spricka(150 + r() * 720, 150 + r() * 720, r() * 6.28, 20, 2.6)
+  brus(g, s, s, 12)
   return textur(c)
 }
 
+/** Ljusa granithällar i förband. */
 export function plattor() {
-  const s = 512
+  const s = 1024
   const { c, g } = duk(s, s)
   const r = slumpare(11)
-  g.fillStyle = '#77746f'
+  g.fillStyle = '#7d7469'
   g.fillRect(0, 0, s, s)
-  const n = 8
-  const d = s / n
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const l = 146 + r() * 26
-      g.fillStyle = `rgb(${l},${l - 3},${l - 9})`
-      g.fillRect(i * d + 1.5, j * d + 1.5, d - 3, d - 3)
+  const rad = s / 8
+  for (let j = 0; j < 8; j++) {
+    const b = s / 5
+    for (let i = -1; i < 5; i++) {
+      const l = 176 + r() * 24
+      g.fillStyle = `rgb(${l + 3},${l - 6},${l - 20})`
+      const x = (i + (j % 2) * 0.5) * b
+      g.fillRect(x + 1.5, j * rad + 1.5, b - 3, rad - 3)
+      if (x < 0) g.fillRect(x + s + 1.5, j * rad + 1.5, b - 3, rad - 3)
+      g.fillStyle = 'rgba(255,250,235,.16)'
+      g.fillRect(x + 2, j * rad + 2, b - 4, 2)
     }
-  flackar(g, s, 26, ['rgba(40,38,34,.16)', 'rgba(230,226,215,.10)'], 20, 90, 4)
-  brus(g, s, s, 22)
+  }
+  flackar(g, s, 40, ['rgba(70,58,44,.10)', 'rgba(240,232,214,.10)'], 40, 200, 4)
+  brus(g, s, s, 12)
   return textur(c)
 }
 
+/** Smågatsten i bågform. */
 export function gatsten() {
-  const s = 512
+  const s = 1024
   const { c, g } = duk(s, s)
   const r = slumpare(19)
-  g.fillStyle = '#605c57'
+  g.fillStyle = '#57514b'
   g.fillRect(0, 0, s, s)
-  const n = 16
+  const n = 20
   const d = s / n
-  for (let i = 0; i < n; i++)
-    for (let j = -1; j < n; j++) {
-      const l = 118 + r() * 34
-      g.fillStyle = `rgb(${l + 3},${l - 1},${l - 6})`
+  for (let j = -2; j < n + 2; j++)
+    for (let i = 0; i < n; i++) {
+      const l = 124 + r() * 40
+      g.fillStyle = `rgb(${l + 5},${l - 2},${l - 10})`
+      const bage = Math.sin(((i % 10) / 10) * Math.PI) * d * 0.9
       g.beginPath()
-      g.roundRect(i * d + 1.5, (j + (i % 2) / 2) * d + 1.5, d - 3, d - 3, 5)
+      g.roundRect(i * d + 2, j * d - bage + 2 + d, d - 4, d - 4, 7)
       g.fill()
     }
-  flackar(g, s, 20, ['rgba(30,28,25,.18)'], 20, 80, 8)
-  brus(g, s, s, 24)
+  flackar(g, s, 30, ['rgba(30,26,22,.14)', 'rgba(230,220,200,.07)'], 40, 160, 8)
+  brus(g, s, s, 14)
   return textur(c)
 }
 
 export function gras() {
   const s = 512
   const { c, g } = duk(s, s)
-  g.fillStyle = '#54662f'
+  g.fillStyle = '#4c6130'
   g.fillRect(0, 0, s, s)
-  flackar(g, s, 60, ['rgba(120,128,58,.28)', 'rgba(34,54,20,.32)', 'rgba(128,112,68,.16)'], 20, 100, 21)
+  flackar(g, s, 60, ['rgba(120,128,58,.28)', 'rgba(34,54,20,.32)', 'rgba(120,118,62,.10)'], 20, 100, 21)
   const r = slumpare(22)
   for (let i = 0; i < 16000; i++) {
     const l = r()
@@ -145,7 +170,7 @@ export function gras() {
 export function betong() {
   const s = 256
   const { c, g } = duk(s, s)
-  g.fillStyle = '#8d8a84'
+  g.fillStyle = '#a39b90'
   g.fillRect(0, 0, s, s)
   flackar(g, s, 30, ['rgba(40,40,38,.2)', 'rgba(210,206,196,.14)'], 10, 70, 31)
   g.fillStyle = 'rgba(40,40,40,.35)'
@@ -191,7 +216,7 @@ export function takpannor() {
   return textur(c)
 }
 
-export const FASADER = ['puts', 'tegel', 'panel', 'kontor', 'plat', 'butik', 'slat', 'kraftverk', 'gotik', 'glasvagg'] as const
+export const FASADER = ['puts', 'tegel', 'panel', 'kontor', 'plat', 'butik', 'valv', 'slat', 'kraftverk', 'gotik', 'glasvagg'] as const
 export type Fasadsort = (typeof FASADER)[number]
 
 /** Bredd i meter på ett fönsterfack. Texturen innehåller 4 fack x 2 våningar. */
@@ -199,114 +224,125 @@ export const FACK = 3.1
 /** Fackbredd för fasader som avviker */
 export const EGNA_FACK: Partial<Record<Fasadsort, number>> = { kraftverk: 6.2, gotik: 4.6, glasvagg: 4 }
 
-export function fasad(sort: Fasadsort) {
+const BUTIKER = ['KAFÉ', 'BLOMMOR', 'BOKHANDEL', 'CYKLAR', 'PIZZERIA', 'FRISÖR', 'KONDITORI', 'SKOR']
+const SKYLTFARG = ['#7d1f22', '#1f4a3a', '#24406e', '#2b2c30', '#8a4a1a', '#5b2a55', '#a3782a', '#1d5560']
+
+/**
+ * Ritar en fasad: 4 fack breda och 2 våningar höga. Väggen är nästan vit och färgas per hus.
+ * Den andra bilden visar var det är glas: grön kanal 0 = glas, 1 = vägg. Röd kanal 1 = lysande skylt.
+ */
+export function fasad(sort: Fasadsort, fin = true) {
+  const K = fin ? 2 : 1
   const B = 1024
   const H = 512
-  const { c, g } = duk(B, H)
+  const { c, g } = duk(B * K, H * K)
   const { c: cr, g: gr } = duk(B, H)
+  g.scale(K, K)
   const r = slumpare(sort.length * 97 + sort.charCodeAt(0))
-  gr.fillStyle = '#fff'
+  gr.fillStyle = '#0f0'
   gr.fillRect(0, 0, B, H)
+  const rita = (f: string, x: number, y: number, b: number, h: number) => {
+    g.fillStyle = f
+    g.fillRect(x, y, b, h)
+  }
 
-  // Väggmaterialet är ljust och färgas per hus
-  g.fillStyle = '#d9d7d2'
-  g.fillRect(0, 0, B, H)
+  rita('#e4e0d8', 0, 0, B, H)
   if (sort === 'tegel') {
-    g.fillStyle = '#c9c4bd'
-    g.fillRect(0, 0, B, H)
-    for (let y = 0; y < H; y += 8)
-      for (let x = -20; x < B; x += 21) {
-        const l = 170 + r() * 62
-        g.fillStyle = `rgb(${l},${l * 0.94},${l * 0.9})`
-        g.fillRect(x + ((y / 8) % 2) * 10.5, y + 1, 19.5, 6.4)
+    rita('#b9b2a8', 0, 0, B, H)
+    for (let y = 0; y < H; y += 6.4)
+      for (let x = -20; x < B; x += 17) {
+        const l = 196 + r() * 38
+        rita(`rgb(${l},${l * 0.96},${l * 0.93})`, x + (Math.round(y / 6.4) % 2) * 8.5, y + 0.7, 16, 5.2)
       }
   } else if (sort === 'panel') {
     for (let x = 0; x < B; x += 16) {
-      const l = 205 + r() * 26
-      g.fillStyle = `rgb(${l},${l},${l})`
-      g.fillRect(x, 0, 16, H)
-      g.fillStyle = 'rgba(0,0,0,.28)'
-      g.fillRect(x, 0, 2, H)
-      g.fillStyle = 'rgba(255,255,255,.3)'
-      g.fillRect(x + 2, 0, 2, H)
+      const l = 222 + r() * 14
+      rita(`rgb(${l},${l},${l})`, x, 0, 16, H)
+      rita('rgba(0,0,0,.2)', x, 0, 1.6, H)
+      rita('rgba(255,255,255,.3)', x + 1.6, 0, 1.6, H)
     }
   } else if (sort === 'plat') {
     for (let x = 0; x < B; x += 32) {
       const lg = g.createLinearGradient(x, 0, x + 32, 0)
-      lg.addColorStop(0, '#a9a9a9')
+      lg.addColorStop(0, '#b4b4b4')
       lg.addColorStop(0.3, '#e6e6e6')
       lg.addColorStop(0.7, '#dcdcdc')
-      lg.addColorStop(1, '#9d9d9d')
+      lg.addColorStop(1, '#a8a8a8')
       g.fillStyle = lg
       g.fillRect(x, 0, 32, H)
     }
-  } else if (sort === 'kontor') {
-    g.fillStyle = '#cfcfcd'
-    g.fillRect(0, 0, B, H)
-    g.fillStyle = 'rgba(0,0,0,.18)'
-    for (let x = 0; x < B; x += 256) g.fillRect(x, 0, 3, H)
-  }
-  if (sort === 'kraftverk' || sort === 'gotik') {
+  } else if (sort === 'kraftverk' || sort === 'gotik' || sort === 'valv') {
     // Huggen sten i förband
     const rh = sort === 'gotik' ? 20 : 32
+    const lang = sort === 'valv' ? 64 : 0
     for (let y = 0; y < H; y += rh)
-      for (let x = -60; x < B; ) {
-        const b = 34 + r() * 46
-        const l = 168 + r() * 62
-        g.fillStyle = `rgb(${l},${l * 0.985},${l * 0.96})`
-        g.fillRect(x + 1, y + 1, b - 2, rh - 2)
-        g.fillStyle = 'rgba(0,0,0,.16)'
-        g.fillRect(x + 1, y + rh - 4, b - 2, 3)
+      for (let x = lang ? -((y / rh) % 2) * 32 : -60; x < B; ) {
+        const b = lang || 34 + r() * 46
+        const l = (lang ? 206 : 178) + r() * (lang ? 20 : 50)
+        rita(`rgb(${l},${l * 0.985},${l * 0.955})`, x, y, b, rh)
+        rita('rgba(255,255,255,.28)', x + 1.5, y + 1.5, b - 3, 1.6)
+        rita('rgba(40,32,24,.42)', x, y + rh - 2.2, b, 2.2)
+        rita('rgba(40,32,24,.34)', x + b - 1.8, y, 1.8, rh)
         x += b
       }
+  } else if (sort === 'kontor') {
+    rita('#dcdad5', 0, 0, B, H)
+    for (let x = 0; x < B; x += 128) rita('rgba(0,0,0,.14)', x, 0, 1.5, H)
   }
-  if (sort === 'puts' || sort === 'slat' || sort === 'kontor') {
-    for (let i = 0; i < 40; i++) {
-      const x = r() * B
+  // Putsens mjuka åldrande: några få svaga rinningar
+  if (sort === 'puts' || sort === 'slat')
+    for (let i = 0; i < 18; i++) {
       const lg = g.createLinearGradient(0, 0, 0, H)
-      lg.addColorStop(0, `rgba(60,55,48,${r() * 0.1})`)
-      lg.addColorStop(1, 'rgba(60,55,48,0)')
+      lg.addColorStop(0, `rgba(80,68,52,${r() * 0.05})`)
+      lg.addColorStop(1, 'rgba(80,68,52,0)')
       g.fillStyle = lg
-      g.fillRect(x, 0, 10 + r() * 50, H)
+      g.fillRect(r() * B, 0, 20 + r() * 80, H)
     }
-  }
-  brus(g, B, H, 14, 13)
+  g.setTransform(1, 0, 0, 1, 0, 0)
+  brus(g, B * K, H * K, 7, 13)
+  g.scale(K, K)
 
-  const glas = (x: number, y: number, b: number, h: number, rutor: number, tvarpost: boolean, karm: string) => {
-    g.fillStyle = 'rgba(0,0,0,.38)'
-    g.fillRect(x - 5, y - 7, b + 10, h + 9)
-    g.fillStyle = karm
-    g.fillRect(x - 3, y - 3, b + 6, h + 6)
+  /** En glasruta med spegling av himlen */
+  const ruta = (x: number, y: number, b: number, h: number) => {
+    const l = r() * 14
+    const lg = g.createLinearGradient(x, y, x + b * 0.5, y + h)
+    lg.addColorStop(0, `rgb(${88 + l},${108 + l},${134 + l})`)
+    lg.addColorStop(0.55, `rgb(${52 + l},${66 + l},${86 + l})`)
+    lg.addColorStop(1, `rgb(${40 + l},${50 + l},${66 + l})`)
+    g.fillStyle = lg
+    g.fillRect(x, y, b, h)
+    gr.fillStyle = '#000'
+    gr.fillRect(x, y, b, h)
+  }
+  const glas = (x: number, y: number, b: number, h: number, rutor: number, tvarpost: boolean, karm: string, omfattning = '') => {
+    if (omfattning) {
+      rita(omfattning, x - 13, y - 15, b + 26, h + 19)
+      rita('rgba(0,0,0,.18)', x - 13, y - 15, 1.5, h + 19)
+      rita('rgba(0,0,0,.2)', x + b + 11.5, y - 15, 1.5, h + 19)
+      rita('rgba(255,255,255,.5)', x - 17, y - 21, b + 34, 6)
+      rita('rgba(0,0,0,.26)', x - 17, y - 15, b + 34, 2.5)
+    }
+    rita('rgba(20,16,12,.55)', x - 4, y - 5, b + 8, h + 7)
+    rita(karm, x - 2, y - 2, b + 4, h + 4)
     const rb = b / rutor
-    for (let i = 0; i < rutor; i++) {
-      const delar = tvarpost ? [[0, 0.3], [0.33, 0.67]] : [[0, 1]]
-      for (const [a, d] of delar) {
-        const X = x + i * rb + 2
-        const Y = y + a * h + 1
-        const W = rb - 4
-        const D = d * h - 2
-        const lg = g.createLinearGradient(X, Y, X + W * 0.4, Y + D)
-        const l = 26 + r() * 26
-        lg.addColorStop(0, `rgb(${l + 26},${l + 34},${l + 42})`)
-        lg.addColorStop(1, `rgb(${l * 0.6},${l * 0.68},${l * 0.78})`)
-        g.fillStyle = lg
-        g.fillRect(X, Y, W, D)
-        gr.fillStyle = '#001200'
-        gr.fillRect(X, Y, W, D)
-      }
-    }
-    // Gardin i vissa fönster
-    if (r() > 0.55 && sort !== 'kontor' && sort !== 'butik') {
-      g.fillStyle = `rgba(226,220,206,${0.25 + r() * 0.35})`
-      g.fillRect(x + 3, y + 3, b * 0.2, h - 6)
-      g.fillRect(x + b * 0.8 - 3, y + 3, b * 0.2, h - 6)
-    }
-    g.fillStyle = 'rgba(0,0,0,.35)'
-    g.fillRect(x, y, b, 5)
-    g.fillStyle = 'rgba(245,245,240,.8)'
-    g.fillRect(x - 6, y + h + 3, b + 12, 4)
-    g.fillStyle = 'rgba(0,0,0,.25)'
-    g.fillRect(x - 6, y + h + 7, b + 12, 5)
+    for (let i = 0; i < rutor; i++)
+      for (const [a, d] of tvarpost ? [[0, 0.29], [0.32, 0.68]] : [[0, 1]]) ruta(x + i * rb + 2.5, y + a * h + 2, rb - 5, d * h - 4)
+    rita('rgba(0,0,0,.3)', x, y, b, 4)
+    rita('#eceae4', x - 9, y + h + 2, b + 18, 5)
+    rita('rgba(0,0,0,.3)', x - 9, y + h + 7, b + 18, 3)
+  }
+  const valv = (vx: number, vb: number, t: number, bott: number, m: number, spets = false) => {
+    const p = new Path2D()
+    const [a, b] = [vx - m, vx + vb + m]
+    p.moveTo(a, bott + m)
+    p.lineTo(a, t)
+    if (spets) {
+      p.quadraticCurveTo(a + 4, t - 40, (a + b) / 2, t - 58 - m)
+      p.quadraticCurveTo(b - 4, t - 40, b, t)
+    } else p.arc((a + b) / 2, t, (b - a) / 2, Math.PI, 0)
+    p.lineTo(b, bott + m)
+    p.closePath()
+    return p
   }
 
   for (let v = 0; v < 2; v++)
@@ -314,59 +350,139 @@ export function fasad(sort: Fasadsort) {
       const x = f * 256
       const y = v * 256
       if (sort === 'glasvagg') {
-        glas(x + 4, y + 8, 248, 176, 2, false, '#8d9396')
-        g.fillStyle = '#5c666b'
-        g.fillRect(x + 2, y + 194, 252, 56)
+        glas(x + 4, y + 8, 248, 176, 2, false, '#9aa3a8')
+        rita('#7b878e', x + 2, y + 194, 252, 56)
+      } else if (sort === 'valv') {
+        // Bottenvåning i sten: välvda fönster och en port
+        const port = f === 2
+        const [vx, vb, t, bott] = port ? [x + 70, 116, y + 88, y + 256] : [x + 72, 112, y + 92, y + 206]
+        g.fillStyle = '#efe9dd'
+        g.fill(valv(vx, vb, t, bott, 14))
+        g.strokeStyle = 'rgba(50,40,30,.45)'
+        g.lineWidth = 2
+        g.stroke(valv(vx, vb, t, bott, 14))
+        g.fillStyle = 'rgba(20,16,12,.6)'
+        g.fill(valv(vx, vb, t, bott, 4))
+        g.fillStyle = port ? '#4a3323' : '#5a4636'
+        g.fill(valv(vx, vb, t, bott, 0))
+        g.save()
+        g.clip(valv(vx, vb, t, bott, 0))
+        gr.save()
+        gr.clip(valv(vx, vb, t, bott, 0))
+        if (port) {
+          ruta(vx + 6, t - 54, vb - 12, 50)
+          for (const s of [0, 1]) {
+            const dx = vx + 5 + (s * (vb - 6)) / 2
+            rita('#6b4a31', dx, t + 4, vb / 2 - 7, 170)
+            ruta(dx + 9, t + 14, vb / 2 - 25, 66)
+            rita('rgba(0,0,0,.28)', dx + 9, t + 92, vb / 2 - 25, 56)
+            rita('rgba(255,235,200,.1)', dx + 11, t + 94, vb / 2 - 29, 52)
+          }
+        } else {
+          ruta(vx + 4, t - 56, vb / 2 - 7, 54)
+          ruta(vx + vb / 2 + 3, t - 56, vb / 2 - 7, 54)
+          ruta(vx + 4, t + 4, vb / 2 - 7, bott - t - 8)
+          ruta(vx + vb / 2 + 3, t + 4, vb / 2 - 7, bott - t - 8)
+        }
+        g.restore()
+        gr.restore()
+        if (!port) rita('#efe9dd', vx - 16, bott + 1, vb + 32, 8)
+        rita('rgba(60,50,40,.35)', x, y + 240, port ? 66 : 256, 16)
+        if (port) rita('rgba(60,50,40,.35)', x + 190, y + 240, 66, 16)
       } else if (sort === 'kraftverk' || sort === 'gotik') {
         // Högt välvt fönster med spröjs
-        const [vx, vb, topp] = sort === 'gotik' ? [x + 88, 80, 74] : [x + 58, 140, 70]
-        const bage = (m: number) => {
-          const p = new Path2D()
-          const [a, b, t] = [vx - m, vx + vb + m, y + topp]
-          p.moveTo(a, y + 236 + m)
-          p.lineTo(a, t)
-          if (sort === 'gotik') {
-            p.quadraticCurveTo(a + 4, t - 40, (a + b) / 2, t - 58 - m)
-            p.quadraticCurveTo(b - 4, t - 40, b, t)
-          } else p.arc((a + b) / 2, t, (b - a) / 2, Math.PI, 0)
-          p.lineTo(b, y + 236 + m)
-          p.closePath()
-          return p
-        }
-        g.fillStyle = '#efece4'
-        g.fill(bage(9))
-        g.fillStyle = '#26313a'
-        g.fill(bage(0))
-        gr.fillStyle = '#001200'
-        gr.fill(bage(0))
+        const spets = sort === 'gotik'
+        const [vx, vb, t] = spets ? [x + 88, 80, y + 74] : [x + 58, 140, y + 70]
+        g.fillStyle = '#f2ede1'
+        g.fill(valv(vx, vb, t, y + 236, 9, spets))
+        g.fillStyle = '#2c3844'
+        g.fill(valv(vx, vb, t, y + 236, 0, spets))
+        gr.fillStyle = '#000'
+        gr.fill(valv(vx, vb, t, y + 236, 0, spets))
         g.save()
-        g.clip(bage(0))
-        g.fillStyle = 'rgba(120,150,170,.25)'
-        g.fillRect(vx, y, vb * 0.4, 256)
-        g.fillStyle = '#1b1d1f'
-        for (let i = 1; i < 5; i++) g.fillRect(vx + (vb * i) / 5 - 1.5, y, 3, 256)
-        for (let i = 0; i < 9; i++) g.fillRect(vx, y + 24 + i * 25, vb, 3)
+        g.clip(valv(vx, vb, t, y + 236, 0, spets))
+        rita('rgba(130,160,185,.3)', vx, y, vb * 0.4, 256)
+        for (let i = 1; i < 5; i++) rita('#1b1d1f', vx + (vb * i) / 5 - 1.5, y, 3, 256)
+        for (let i = 0; i < 9; i++) rita('#1b1d1f', vx, y + 24 + i * 25, vb, 3)
         g.restore()
-      } else if (sort === 'puts') glas(x + 78, y + 62, 100, 124, 2, true, '#efece4')
-      else if (sort === 'tegel') glas(x + 66, y + 66, 124, 112, 2, false, '#f1efe9')
+      } else if (sort === 'puts') glas(x + 80, y + 58, 96, 138, 2, true, '#f1ede4', '#efebe2')
+      else if (sort === 'tegel') glas(x + 72, y + 64, 112, 118, 2, true, '#f6f3ec')
       else if (sort === 'panel') {
-        g.fillStyle = '#f2f1ec'
-        g.fillRect(x + 66, y + 58, 124, 134)
+        rita('#f6f4ee', x + 66, y + 58, 124, 134)
         glas(x + 80, y + 72, 96, 106, 2, true, '#fbfaf5')
-      } else if (sort === 'kontor') glas(x + 6, y + 70, 244, 122, 3, false, '#4c4f52')
-      else if (sort === 'plat' && v === 0 && f % 2 === 0) glas(x + 30, y + 40, 196, 52, 4, false, '#6a6d70')
+      } else if (sort === 'kontor') {
+        glas(x + 6, y + 62, 244, 122, 3, false, '#575c62')
+        rita('rgba(0,0,0,.1)', x, y + 196, 256, 60)
+      } else if (sort === 'plat' && v === 0 && f % 2 === 0) glas(x + 30, y + 40, 196, 52, 4, false, '#6a6d70')
       else if (sort === 'butik') {
-        g.fillStyle = 'rgba(38,38,40,.92)'
-        g.fillRect(x + 8, y + 26, 240, 34)
-        glas(x + 14, y + 66, f % 2 ? 228 : 150, 164, f % 2 ? 2 : 1, false, '#2d2f31')
-        if (f % 2 === 0) glas(x + 182, y + 66, 58, 184, 1, false, '#2d2f31')
-        g.fillStyle = 'rgba(90,86,80,.9)'
-        g.fillRect(x, y + 246, 256, 10)
+        const n = v * 4 + f
+        // Pelare av sten, sockel, skyltfönster, dörr, skyltband och markis
+        rita('#d9d2c5', x, y, 256, 256)
+        rita('rgba(50,40,30,.3)', x, y + 249, 256, 7)
+        rita('rgba(50,40,30,.25)', x, y, 2, 256)
+        rita('#2e2a28', x + 14, y + 26, 228, 222)
+        rita(SKYLTFARG[n], x + 14, y + 26, 228, 38)
+        rita('rgba(255,255,255,.12)', x + 14, y + 26, 228, 3)
+        g.fillStyle = gr.fillStyle = '#fff6e4'
+        g.font = '850 32px "Sofia Sans Extra Condensed Variable", sans-serif'
+        g.textAlign = 'center'
+        g.textBaseline = 'middle'
+        g.fillText(BUTIKER[n], x + 128, y + 47, 200)
+        gr.font = g.font
+        gr.textAlign = 'center'
+        gr.textBaseline = 'middle'
+        gr.fillStyle = '#ff0'
+        gr.fillText(BUTIKER[n], x + 128, y + 47, 200)
+        const dorr = f % 2 === 0
+        ruta(x + 20, y + 78, dorr ? 146 : 104, 146)
+        if (dorr) {
+          rita('#4b3a2c', x + 174, y + 74, 62, 176)
+          ruta(x + 182, y + 82, 46, 124)
+          rita('#c9a24a', x + 180, y + 156, 3, 22)
+        } else ruta(x + 131, y + 78, 105, 146)
+        if (n % 3 !== 1) {
+          for (let i = 0; i < 12; i++) rita(i % 2 ? '#efe6d4' : SKYLTFARG[(n + 3) % 8], x + 14 + i * 19, y + 66, 19, 24)
+          rita('rgba(0,0,0,.3)', x + 14, y + 90, 228, 6)
+        }
       }
     }
-  const karta = textur(c)
-  const grovhet = textur(cr, false)
-  return { karta, grovhet }
+  return { karta: textur(c), grovhet: textur(cr, false) }
+}
+
+/** Plåttak med stående falsar. */
+export function falsatPlat() {
+  const { c, g } = duk(256, 256)
+  g.fillStyle = '#cfd0d2'
+  g.fillRect(0, 0, 256, 256)
+  for (let x = 0; x < 256; x += 64) {
+    g.fillStyle = 'rgba(0,0,0,.4)'
+    g.fillRect(x + 4, 0, 4, 256)
+    g.fillStyle = 'rgba(255,255,255,.5)'
+    g.fillRect(x, 0, 4, 256)
+  }
+  flackar(g, 256, 16, ['rgba(0,0,0,.08)', 'rgba(255,255,255,.1)'], 20, 80, 47)
+  return textur(c)
+}
+
+/** Fönstret i en takkupa. */
+export function takkupa() {
+  const { c, g } = duk(128, 128)
+  const { c: cr, g: gr } = duk(128, 128)
+  g.fillStyle = '#f4f0e6'
+  g.fillRect(0, 0, 128, 128)
+  gr.fillStyle = '#0f0'
+  gr.fillRect(0, 0, 128, 128)
+  for (const x of [18, 67])
+    for (const [y, h] of [[14, 30], [49, 64]]) {
+      const lg = g.createLinearGradient(x, y, x + 30, y + h)
+      lg.addColorStop(0, '#6d86a4')
+      lg.addColorStop(1, '#333f52')
+      g.fillStyle = lg
+      g.fillRect(x, y, 43, h)
+      gr.fillStyle = '#000'
+      gr.fillRect(x, y, 43, h)
+    }
+  return { karta: textur(c), grovhet: textur(cr, false) }
 }
 
 export function lov() {
@@ -475,13 +591,13 @@ export function torgsten() {
       if (rand) {
         for (let a = 0; a < 4; a++)
           for (let b = 0; b < 4; b++) {
-            const l = 78 + r() * 26
+            const l = 112 + r() * 26
             g.fillStyle = `rgb(${l},${l - 2},${l - 3})`
             g.fillRect(i * d + (a * d) / 4 + 1, j * d + (b * d) / 4 + 1, d / 4 - 2, d / 4 - 2)
           }
       } else {
-        const l = 150 + r() * 28
-        g.fillStyle = `rgb(${l + 3},${l - 3},${l - 12})`
+        const l = 172 + r() * 22
+        g.fillStyle = `rgb(${l + 3},${l - 5},${l - 18})`
         g.fillRect(i * d + 1.5, j * d + 1.5, d - 3, d - 3)
       }
     }
@@ -490,7 +606,7 @@ export function torgsten() {
   return textur(c)
 }
 
-export function text(rad: string, bredd: number, farg: string, bak: string | null, typsnitt = '800 96px "Overpass Variable", sans-serif') {
+export function text(rad: string, bredd: number, farg: string, bak: string | null, typsnitt = '800 96px "Sofia Sans Extra Condensed Variable", sans-serif') {
   const { c, g } = duk(bredd, 160)
   if (bak) {
     g.fillStyle = bak

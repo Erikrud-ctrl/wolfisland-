@@ -1,6 +1,6 @@
 # Kör Trollhättan
 
-Prototyp av ett bilspel i 3D för webbläsaren. Du kör fritt i 1,5 x 1,6 km av Trollhättan: centrum, Klaffbron, fallen och kraftverken Hojum och Olidan. Gator, hus, broar, vatten och träd kommer från OpenStreetMap och höjderna från Copernicus. Nio bilar, och dag, kväll eller natt. Byggt med Three.js (grafik), Rapier (fysik) och Vite.
+Prototyp av ett bilspel i 3D för webbläsaren. Du kör fritt i 1,5 x 1,6 km av Trollhättan: centrum, Klaffbron, fallen och kraftverken Hojum och Olidan. Gator, hus, broar, vatten och träd kommer från OpenStreetMap och höjderna från Copernicus. Tio bilar, nitro, och dag, solnedgång, kväll eller natt. Byggt med Three.js (grafik), Rapier (fysik) och Vite.
 
 Det här repot innehöll tidigare Wargöns IK:s träningsapp. Den finns kvar i git-historiken, senast i commit `8da5cc8`.
 
@@ -11,10 +11,11 @@ Det här repot innehöll tidigare Wargöns IK:s träningsapp. Den finns kvar i g
 | Gas / broms och back | W / S eller pil upp / ned | Knapparna till höger |
 | Sväng | A / D eller pil vänster / höger | Pilarna till vänster |
 | Handbroms | Mellanslag | Handbroms |
-| Ställ tillbaka bilen | R | Återställ |
-| Byt kamera | C | Kamera |
-| Ljud av/på | M | Ljud |
-| Byt bil | Esc | Byt bil |
+| Nitro | Skift eller N | Nitro |
+| Ställ tillbaka bilen | R | Bilikonen |
+| Byt kamera | C | Kameraikonen |
+| Ljud av/på | M | Högtalarikonen |
+| Paus, byt bil och inställningar | Esc | Pausikonen |
 
 ## Utveckling
 
@@ -46,7 +47,8 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 | `src/terrang.ts` | Markens höjd, och delning av ytor så att allt följer backarna |
 | `src/fors.ts` | Fallen: vattenyta, skum, stenar och vattendimma |
 | `src/landmarken.ts` | Klaffbron, kyrkan, skyltar, torgens möbler och trafikljus. Fasader för kända hus ställs in överst |
-| `src/ljus.ts` | Dag, kväll och natt: himmel, sol och gatlyktornas sken |
+| `src/rekvisita.ts` | Parkerade bilar, cyklar, papperskorgar, affischpelare, elskåp och gatuskyltar |
+| `src/ljus.ts` | Dag, solnedgång, kväll och natt: himmel, sol och gatlyktornas sken |
 | `src/texturer.ts` | Ritar alla texturer i koden |
 | `src/bilar.ts` | Bilarnas mått, vikt, motor och grepp. Här ändras körkänslan |
 | `src/plat.ts` | Räknar fram bilarnas plåt som en mjuk yta av måtten |
@@ -58,7 +60,11 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 
 - **Från OpenStreetMap:** gatornas läge, namn och klass, husens form, vatten, broar, övergångsställen, parkeringar, grönytor, utritade träd, bänkar, fontäner och trafikljus.
 - **Från Copernicus DEM (cirka 30 m upplösning):** markens höjd och vattennivåerna. Datan mäter även tak och trädkronor. Marken under är därför uträknad och kan avvika några meter, mest i branter.
-- **Uppskattat:** hushöjder (saknas för nästan alla hus i datan), fasader, takform, gatubredder, vägmarkeringar, träd i skogsområden och lyktstolpar. Landmärkenas detaljer (Klaffbrons balkar och manöverhus, kyrkans torn, skyltar) är fria tolkningar. I verkligheten är fallen oftast torrlagda utom när vatten släpps på.
+- **Uppskattat:** hushöjder (saknas för nästan alla hus i datan), fasader, takform, gatubredder, vägmarkeringar, träd i skogsområden, lyktstolpar, butiker och deras namn, parkerade bilar och allt smått på trottoarerna. Landmärkenas detaljer (Klaffbrons balkar och manöverhus, kyrkans torn, skyltar) är fria tolkningar. I verkligheten är fallen oftast torrlagda utom när vatten släpps på.
+
+## Utseende
+
+Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthlm. Kod, modeller, texturer och logotyp är egna. Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk, båda under SIL Open Font License 1.1.
 
 ## Kartdata
 

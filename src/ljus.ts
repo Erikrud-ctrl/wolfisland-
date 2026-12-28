@@ -1,61 +1,90 @@
 import * as THREE from 'three'
-import { Sky } from 'three/addons/objects/Sky.js'
 import type { Karta } from './karta'
 import type { Terrang } from './terrang'
 
-export type Tid = 'dag' | 'kvall' | 'natt'
+export type Tid = 'dag' | 'solnedgang' | 'kvall' | 'natt'
+
+type Ton = [farg: string, styrka: number]
 
 export interface Ljussattning {
   namn: string
+  /** Klockslag i minuter */ klocka: number
   /** solens eller månens höjd och väderstreck i grader */ hojd: number
   vader: number
   farg: string
   styrka: number
   miljo: number
   exponering: number
+  /** Himlens färg rakt upp, halvvägs, vid horisonten och mot solen */ himmel: [Ton, Ton, Ton, Ton]
+  /** Molnens ljusa sida, mot solen och i skugga */ moln: [Ton, Ton, Ton]
+  molnighet: number
+  stjarnor: number
   dimma: string
   dimtathet: number
   /** 0 torr, 1 regnvåt */ vata: number
   /** andel av full styrka på tända fönster */ fonster: number
+  /** Grundljus utan riktning */ fyllnad: number
   lampor: number
   stralkastare: number
   bloom: number
-  natthimmel: number
+  /** Färgmättnad, kontrast och mörkare hörn i den färdiga bilden */ ton: [number, number, number]
 }
 
 export const TIDER: Record<Tid, Ljussattning> = {
-  dag: { namn: 'Dag', hojd: 28, vader: 148, farg: '#ffe2b8', styrka: 8.5, miljo: 0.6, exponering: 0.36, dimma: '#c9d6df', dimtathet: 0.0006, vata: 0, fonster: 0, lampor: 0, stralkastare: 0, bloom: 0, natthimmel: 0 },
-  kvall: { namn: 'Kväll', hojd: 1.6, vader: 262, farg: '#ff9a55', styrka: 1.5, miljo: 1.0, exponering: 0.62, dimma: '#5a5668', dimtathet: 0.0011, vata: 0.9, fonster: 1.05, lampor: 1, stralkastare: 1, bloom: 0.42, natthimmel: 0.55 },
-  natt: { namn: 'Natt', hojd: 38, vader: 200, farg: '#8fa8d8', styrka: 0.5, miljo: 0.75, exponering: 0.8, dimma: '#10151f', dimtathet: 0.0016, vata: 1, fonster: 0.75, lampor: 1.15, stralkastare: 1, bloom: 0.5, natthimmel: 1 },
+  dag: {
+    namn: 'Dag', klocka: 13 * 60 + 20, hojd: 38, vader: 148, farg: '#fff0d8', styrka: 4.3, miljo: 0.75, exponering: 0.92,
+    himmel: [['#2f74d0', 0.72], ['#6fabe4', 0.9], ['#bcd6ea', 0.98], ['#e6e9e6', 1.05]], moln: [['#ffffff', 1.05], ['#fff7e8', 1.15], ['#a4b4c8', 0.95]], molnighet: 0.4, stjarnor: 0,
+    dimma: '#b9d0e2', dimtathet: 0.0005, vata: 0, fonster: 0, fyllnad: 0.95, lampor: 0, stralkastare: 0, bloom: 0.05, ton: [0.98, 1.04, 0.22],
+  },
+  solnedgang: {
+    namn: 'Solnedgång', klocka: 20 * 60 + 40, hojd: 9, vader: 258, farg: '#ffc088', styrka: 4.2, miljo: 0.8, exponering: 1.05,
+    himmel: [['#3f70b8', 0.62], ['#94a6c8', 0.78], ['#e6bfa0', 0.95], ['#ffa958', 1.7]], moln: [['#ffd3ae', 1.05], ['#ffb066', 1.5], ['#8585a4', 0.75]], molnighet: 0.45, stjarnor: 0,
+    dimma: '#cfae9c', dimtathet: 0.0007, vata: 0.12, fonster: 0.35, fyllnad: 0.95, lampor: 0, stralkastare: 0.5, bloom: 0.1, ton: [0.92, 1.04, 0.28],
+  },
+  kvall: {
+    namn: 'Kväll', klocka: 21 * 60 + 50, hojd: 24, vader: 236, farg: '#8aa4f2', styrka: 0.55, miljo: 1.0, exponering: 1.5,
+    himmel: [['#0b3f9c', 0.4], ['#1a63c4', 0.5], ['#4a88cc', 0.56], ['#f0a878', 0.72]], moln: [['#3f74b8', 0.46], ['#a88fa8', 0.6], ['#173a74', 0.4]], molnighet: 0.38, stjarnor: 0.15,
+    dimma: '#2c5590', dimtathet: 0.0007, vata: 0.22, fonster: 1, fyllnad: 0.7, lampor: 1.15, stralkastare: 1, bloom: 0.12, ton: [1.0, 1.06, 0.3],
+  },
+  natt: {
+    namn: 'Natt', klocka: 23 * 60 + 55, hojd: 40, vader: 200, farg: '#8fb0ff', styrka: 0.3, miljo: 0.95, exponering: 1.6,
+    himmel: [['#081634', 0.16], ['#0f2654', 0.22], ['#1c3664', 0.27], ['#3c4c78', 0.3]], moln: [['#1c2e50', 0.2], ['#2a3a58', 0.24], ['#0a1426', 0.14]], molnighet: 0.42, stjarnor: 1,
+    dimma: '#101d38', dimtathet: 0.0011, vata: 0.75, fonster: 0.9, fyllnad: 0.55, lampor: 1.1, stralkastare: 1, bloom: 0.2, ton: [1.12, 1.08, 0.42],
+  },
 }
 
-/** Himmel med skymning och stjärnor, som blandas över den vanliga himlen. */
-function natthimmel() {
+const nollfarg = () => ({ value: new THREE.Color() })
+
+/** Målad himmel: fyra toner från zenit till horisont, sken mot solen, moln och stjärnor. */
+function himmelsmaterial() {
   return new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
-    uniforms: { natt: { value: 1 }, sol: { value: new THREE.Vector3(1, 0, 0) } },
-    vertexShader: 'varying vec3 vR; void main(){ vR = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    uniforms: { h0: nollfarg(), h1: nollfarg(), h2: nollfarg(), h3: nollfarg(), m0: nollfarg(), m1: nollfarg(), m2: nollfarg(), sol: { value: new THREE.Vector3(1, 0, 0) }, moln: { value: 0.4 }, stjarnor: { value: 0 }, skiva: { value: 1 } },
+    vertexShader: 'varying vec3 vR; void main(){ vR = position; vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `
-      varying vec3 vR; uniform float natt; uniform vec3 sol;
-      float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      varying vec3 vR; uniform vec3 h0, h1, h2, h3, m0, m1, m2, sol; uniform float moln, stjarnor, skiva;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float brus(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
-        return mix(mix(h(vec3(i,0.)), h(vec3(i+vec2(1,0),0.)), f.x), mix(h(vec3(i+vec2(0,1),0.)), h(vec3(i+vec2(1,1),0.)), f.x), f.y); }
+        return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      float lager(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ s += a * brus(p); p = mat2(1.6,1.2,-1.2,1.6) * p; a *= 0.5; } return s; }
       void main(){
         vec3 r = normalize(vR); float y = max(r.y, 0.0);
-        float mot = 0.5 + 0.5 * dot(normalize(r.xz + 1e-4), normalize(sol.xz));
-        // Kväll: varmt band vid horisonten där solen gått ned, djupblått uppåt
-        vec3 kvall = mix(vec3(0.22,0.16,0.21), vec3(1.15,0.42,0.16), pow(mot, 3.0));
-        kvall = mix(kvall, vec3(0.19,0.16,0.30), smoothstep(0.0, 0.22, y));
-        kvall = mix(kvall, vec3(0.05,0.10,0.26), smoothstep(0.12, 0.65, y));
-        vec3 nat = mix(vec3(0.075,0.068,0.075), vec3(0.012,0.02,0.045), smoothstep(0.0, 0.45, y));
-        vec3 c = mix(kvall, nat, step(0.9, natt));
-        vec2 p = r.xz / (r.y + 0.12) * 1.6;
-        float m = brus(p) * 0.5 + brus(p * 2.3) * 0.3 + brus(p * 5.1) * 0.2;
-        float moln = smoothstep(0.48, 0.78, m) * smoothstep(0.0, 0.12, r.y);
-        c = mix(c, mix(mix(vec3(0.13,0.12,0.2), vec3(1.0,0.34,0.22), pow(mot, 2.0) * (1.0 - smoothstep(0.1, 0.6, y))), vec3(0.03,0.032,0.042), step(0.9, natt)), moln * 0.75);
-        vec3 q = floor(r * 190.0); float s = step(0.9975, h(q));
-        c += s * (1.0 - moln) * step(0.9, natt) * h(q + 3.0) * 0.6 * smoothstep(0.05, 0.3, r.y);
+        vec2 rh = normalize(r.xz + 1e-5), sh = normalize(sol.xz + 1e-5);
+        float mot = 0.5 + 0.5 * dot(rh, sh);
+        vec3 c = mix(h1, h0, smoothstep(0.18, 0.85, y));
+        c = mix(h2, c, smoothstep(0.0, 0.3, y));
+        c = mix(c, h3, pow(mot, 5.0) * exp(-y * 7.0));
+        float vid = max(dot(r, sol), 0.0);
+        c += h3 * pow(vid, 60.0) * 0.35 * skiva;
+        vec2 p = r.xz / (r.y + 0.16) * 1.15;
+        float a = lager(p + vec2(3.1, 7.7)), b = lager(p * 1.02 + sh * 0.12 + vec2(3.1, 7.7));
+        float k = smoothstep(0.62 - moln * 0.34, 0.86 - moln * 0.2, a) * smoothstep(0.015, 0.2, r.y);
+        float ljus = clamp(0.5 + (a - b) * 5.0, 0.0, 1.0);
+        vec3 mf = mix(m2, mix(m0, m1, pow(mot, 2.0)), ljus);
+        c = mix(c, mf, k * 0.86);
+        vec3 q = floor(r * 210.0); float s = step(0.9982, h(q.xy + q.z * 17.0));
+        c += s * (1.0 - k) * stjarnor * (0.25 + 0.75 * h(q.yz)) * 0.5 * smoothstep(0.08, 0.35, r.y);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -65,10 +94,10 @@ function natthimmel() {
 
 export class Ljus {
   readonly sol = new THREE.DirectionalLight('#fff', 1)
+  private fyllnad = new THREE.HemisphereLight('#fff', '#fff', 0)
   readonly solrikt = new THREE.Vector3()
   nu: Ljussattning = TIDER.dag
-  private himmel = new Sky()
-  private natt = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), natthimmel())
+  private himmel = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), himmelsmaterial())
   private pmrem: THREE.PMREMGenerator
   private miljo?: THREE.WebGLRenderTarget
   private scen: THREE.Scene
@@ -80,9 +109,8 @@ export class Ljus {
     this.renderare = renderare
     this.pmrem = new THREE.PMREMGenerator(renderare)
     this.himmel.scale.setScalar(2900)
-    this.natt.scale.setScalar(2900)
-    this.natt.frustumCulled = false
-    this.natt.renderOrder = -1
+    this.himmel.frustumCulled = false
+    this.himmel.renderOrder = -1
     this.rackvidd = mobil ? 55 : 85
     this.sol.castShadow = true
     this.sol.shadow.mapSize.setScalar(mobil ? 1536 : 3072)
@@ -90,7 +118,8 @@ export class Ljus {
     Object.assign(this.sol.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 10, far: 520 })
     this.sol.shadow.bias = -0.0004
     this.sol.shadow.normalBias = 0.05
-    scen.add(this.sol, this.sol.target, this.himmel, this.natt)
+    this.sol.shadow.radius = 2
+    scen.add(this.sol, this.sol.target, this.himmel, this.fyllnad)
     scen.fog = new THREE.FogExp2('#fff', 0.001)
   }
 
@@ -98,39 +127,36 @@ export class Ljus {
     const l = (this.nu = TIDER[tid])
     this.solrikt.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - l.hojd), THREE.MathUtils.degToRad(l.vader))
     const u = this.himmel.material.uniforms
-    u.rayleigh.value = 1.5
-    u.mieCoefficient.value = 0.007
-    u.mieDirectionalG.value = 0.82
-    u.sunPosition.value.copy(this.solrikt)
-    const nm = this.natt.material
-    nm.uniforms.natt.value = l.natthimmel
-    nm.uniforms.sol.value.copy(this.solrikt)
-    this.himmel.visible = l.natthimmel === 0
-    this.natt.visible = !this.himmel.visible
+    l.himmel.forEach(([f, s], i) => (u[`h${i}`].value as THREE.Color).set(f).multiplyScalar(s * 1.25))
+    l.moln.forEach(([f, s], i) => (u[`m${i}`].value as THREE.Color).set(f).multiplyScalar(s * 1.25))
+    u.sol.value.copy(this.solrikt)
+    u.moln.value = l.molnighet
+    u.stjarnor.value = l.stjarnor
 
+    // Himlen lyser upp staden. Under horisonten ligger en varm markton, som annars skulle bli himmelsblå.
     const s = new THREE.Scene()
-    const [h, n] = [this.himmel, this.natt]
-    const [hp, np] = [h.position.clone(), n.position.clone()]
-    h.position.set(0, 0, 0)
-    n.position.set(0, 0, 0)
-    s.add(h, n)
-    u.showSunDisc.value = 0 // solskivan ger annars vita prickar i speglingarna
+    const pos = this.himmel.position.clone()
+    this.himmel.position.set(0, 0, 0)
+    const mark = new THREE.Mesh(new THREE.CircleGeometry(2000, 40).rotateX(-Math.PI / 2).translate(0, -8, 0), new THREE.MeshBasicMaterial({ color: l.lampor ? '#3d3026' : '#77706a', toneMapped: false }))
+    s.add(this.himmel, mark)
+    u.skiva.value = 0
     this.miljo?.dispose()
     this.miljo = this.pmrem.fromScene(s, 0, 1, 4000)
-    u.showSunDisc.value = 1
-    h.position.copy(hp)
-    n.position.copy(np)
-    this.scen.add(h, n)
+    u.skiva.value = 1
+    this.himmel.position.copy(pos)
+    this.scen.add(this.himmel)
     this.scen.environment = this.miljo.texture
     this.scen.environmentIntensity = l.miljo
     this.renderare.toneMappingExposure = l.exponering
     this.sol.color.set(l.farg)
     this.sol.intensity = l.styrka
+    // Ett jämnt grundljus håller skuggsidorna läsbara även när solen har gått ned
+    this.fyllnad.color.set(l.lampor ? '#9fb0ee' : '#ffffff')
+    this.fyllnad.groundColor.set(l.lampor ? '#d0986a' : '#c9b8a4')
+    this.fyllnad.intensity = l.fyllnad
     const f = this.scen.fog as THREE.FogExp2
-    f.color.set(l.dimma)
+    f.color.set(l.dimma).multiplyScalar(l.lampor ? 0.55 : 1)
     f.density = l.dimtathet
-    // Lågt stående sol ger extremt långa skuggor. Ljuset lyfts något för skuggornas skull.
-    if (l.hojd < 9) this.solrikt.setFromSphericalCoords(1, THREE.MathUtils.degToRad(81), THREE.MathUtils.degToRad(l.vader))
   }
 
   /** Skuggan följer kameran i hela steg, så att kanterna inte flimrar. */
@@ -140,7 +166,6 @@ export class Ljus {
     this.sol.target.position.set(Math.round(f.x / s) * s, Math.round(mark / s) * s, Math.round(f.z / s) * s)
     this.sol.position.copy(this.sol.target.position).addScaledVector(this.solrikt, 260)
     this.himmel.position.set(k.position.x, 0, k.position.z)
-    this.natt.position.set(k.position.x, 0, k.position.z)
   }
 }
 
@@ -165,14 +190,15 @@ export function byggLampkarta(karta: Karta, T: Terrang, extra: [number, number][
   const c = document.createElement('canvas')
   c.width = c.height = 2048
   const g = c.getContext('2d')!
-  g.fillStyle = '#000'
+  // Stadens samlade sken når även dit ingen lykta står
+  g.fillStyle = '#2c2c2c'
   g.fillRect(0, 0, 2048, 2048)
   g.globalCompositeOperation = 'lighter'
   const lampor: [number, number][] = [...karta.lyktor.map(([x, y, v]): [number, number] => [x / 100 + Math.cos(v) * 1.1, -y / 100 - Math.sin(v) * 1.1]), ...extra]
   for (const [x, z] of lampor) {
     const px = ((x - vx) / bx) * 2048
     const pz = ((z - vz) / bz) * 2048
-    const rad = (17 / bx) * 2048
+    const rad = (34 / bx) * 2048
     const gr = g.createRadialGradient(px, pz, 0, px, pz, rad)
     gr.addColorStop(0, 'rgba(255,255,255,.82)')
     gr.addColorStop(0.22, 'rgba(255,255,255,.5)')
@@ -216,8 +242,15 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
            vec2 lampuv = (vLampP.xz - lampram.xy) / lampram.zw;
            float over = vLampP.y - texture2D(lampmark, lampuv).r;
            vec3 nv = inverseTransformDirection(normal, viewMatrix);
-           float sken = texture2D(lampkarta, lampuv).r * smoothstep(10.0, 3.0, over) * mix(0.55, 1.0, max(nv.y, 0.0));
-           outgoingLight += diffuseColor.rgb * vec3(1.0, 0.66, 0.36) * sken * lampstyrka * 2.6;
+           float sken = texture2D(lampkarta, lampuv).r * smoothstep(19.0, 4.0, over) * mix(0.62, 1.0, max(nv.y, 0.0));
+           #ifdef USE_CLEARCOAT
+             // Blank lack: skenet kommer ovanifrån och lamporna speglar sig i plåten
+             sken *= mix(0.3, 1.0, smoothstep(-0.25, 0.95, nv.y));
+             vec3 rv = reflect(normalize(vLampP - cameraPosition), nv);
+             float bl = smoothstep(0.80, 0.96, dot(rv, normalize(vec3(0.35, 0.8, 0.45)))) + 0.7 * smoothstep(0.86, 0.97, dot(rv, normalize(vec3(-0.6, 0.62, -0.3))));
+             outgoingLight += vec3(1.0, 0.8, 0.56) * bl * min(sken, 0.8) * lampstyrka * 0.2;
+           #endif
+           outgoingLight += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * min(sken, 0.95) * lampstyrka * 1.15;
          }
          #include <opaque_fragment>`,
       )

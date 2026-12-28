@@ -2,12 +2,16 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import type { Bilmodell } from './bilar'
 
+/** Startsidans kameraplats och vad den ser på, i meter från kartans mitt */
+const VYPLATS = [-168, -168]
+const VYMAL = [-134, -224]
+
 export type Lage = 'nara' | 'langt' | 'huv'
-const LAGEN: Lage[] = ['nara', 'langt', 'huv']
+const LAGEN: Lage[] = ['langt', 'nara', 'huv']
 
 export class Foljekamera {
   readonly kamera = new THREE.PerspectiveCamera(60, 1, 0.15, 3400)
-  lage: Lage = 'nara'
+  lage: Lage = 'langt'
   private riktning = 0
   private avstand = 6
   private skak = 0
@@ -24,29 +28,41 @@ export class Foljekamera {
 
   hoppa(riktning: number) {
     this.riktning = riktning
+    this.avstand = 99
     this.skak = 0
   }
 
-  /** Visar bilen snett framifrån i menyn. */
+  /** Garaget: bilen snett bakifrån eller framifrån, i den fria delen av bilden. */
   visaUpp(pos: THREE.Vector3, riktning: number, tid: number, m: Bilmodell) {
-    const smal = this.kamera.aspect < 0.9
-    const v = riktning + 0.62 + Math.sin(tid * 0.16) * 0.42
-    const d = m.langd * (smal ? 1.75 : 1.12)
-    this.kamera.fov = 44
+    const smal = this.kamera.aspect < 0.95
+    const v = riktning + Math.PI - 0.55 - tid * 0.11
+    const d = m.langd * (smal ? 2.6 : 1.3)
+    this.kamera.fov = 42
+    const h = new THREE.Vector3(Math.cos(v), 0, -Math.sin(v))
     this.kamera.position.set(pos.x + Math.sin(v) * d, 0, pos.z + Math.cos(v) * d)
-    this.kamera.position.y = Math.max(pos.y + 1.05 + m.hojd * 0.2, this.mark(this.kamera.position.x, this.kamera.position.z) + 0.6)
-    // Sikta under bilen så att den hamnar ovanför menytexten
-    this.kamera.lookAt(pos.x, pos.y + (smal ? -0.75 : innerHeight < 480 ? -0.35 : 0.15), pos.z)
+    this.kamera.position.y = Math.max(pos.y + 1.45 + m.hojd * 0.15, this.mark(this.kamera.position.x, this.kamera.position.z) + 0.7)
+    this.kamera.lookAt(pos.x - h.x * (smal ? 0 : d * 0.15), pos.y + (smal ? 0.55 : 0.32), pos.z - h.z * (smal ? 0 : d * 0.15))
     this.kamera.updateProjectionMatrix()
   }
 
-  folj(dt: number, pos: THREE.Vector3, rot: THREE.Quaternion, fart: number, hast: THREE.Vector3, m: Bilmodell, varld: RAPIER.World, R: typeof RAPIER, kropp: RAPIER.RigidBody) {
+  /** Startsidan: en långsam panorering över staden. */
+  vy(tid: number) {
+    const k = this.kamera
+    k.fov = 46
+    const [x, z] = VYPLATS
+    const s = Math.sin(tid * 0.05) * 1.6
+    k.position.set(x + s, this.mark(x + s, z) + 3.4, z)
+    k.lookAt(VYMAL[0] + s * 0.4, this.mark(VYMAL[0], VYMAL[1]) + 5.5, VYMAL[1])
+    k.updateProjectionMatrix()
+  }
+
+  folj(dt: number, pos: THREE.Vector3, rot: THREE.Quaternion, fart: number, hast: THREE.Vector3, m: Bilmodell, varld: RAPIER.World, R: typeof RAPIER, kropp: RAPIER.RigidBody, nitro = false) {
     const k = this.kamera
     const fram = new THREE.Vector3(0, 0, 1).applyQuaternion(rot)
     this.skak = Math.max(0, this.skak - dt * 2.2)
     const s = this.skak * this.skak * 0.22
     const skaka = new THREE.Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)
-    const malFov = (k.aspect < 0.9 ? 74 : 58) + Math.min(16, Math.abs(fart) * 0.32)
+    const malFov = (k.aspect < 0.9 ? 74 : 58) + Math.min(14, Math.abs(fart) * 0.26) + (nitro ? 8 : 0)
     k.fov += (malFov - k.fov) * Math.min(1, dt * 4)
 
     if (this.lage === 'huv') {
@@ -67,8 +83,9 @@ export class Foljekamera {
     this.riktning += vinkelskillnad(mal, this.riktning) * (1 - Math.exp(-dt * (fart < -2.5 ? 2.6 : 4.6)))
 
     const langt = this.lage === 'langt'
-    const onskat = (langt ? m.langd * 1.9 : m.langd * 1.12) + 0.6 + Math.min(1.6, Math.abs(fart) * 0.035)
-    const hojd = m.hojd + (langt ? 2.3 : 0.75)
+    // Rakt bakifrån, lågt och nära nog att bilen fyller nedre tredjedelen av bilden
+    const onskat = m.langd / 2 + (langt ? 5.1 : 2.9) + Math.min(1.7, Math.abs(fart) * 0.03)
+    const hojd = m.hojd + (langt ? 1.12 : 0.45)
     const start = new THREE.Vector3(pos.x, pos.y + m.hojd + 0.25, pos.z)
     const slut = new THREE.Vector3(pos.x - Math.sin(this.riktning) * onskat, pos.y + hojd, pos.z - Math.cos(this.riktning) * onskat)
     const d = slut.clone().sub(start)
@@ -80,7 +97,7 @@ export class Foljekamera {
     this.avstand = fri < this.avstand ? fri : this.avstand + (fri - this.avstand) * Math.min(1, dt * 4)
     k.position.copy(start).addScaledVector(d, Math.min(this.avstand, L)).add(skaka)
     k.position.y = Math.max(k.position.y, Math.min(pos.y + 6, this.mark(k.position.x, k.position.z) + 0.5))
-    this.blick.set(pos.x + Math.sin(this.riktning) * 2.2, pos.y + m.hojd * 0.72, pos.z + Math.cos(this.riktning) * 2.2)
+    this.blick.set(pos.x + Math.sin(this.riktning) * 3.2, pos.y + 1.05, pos.z + Math.cos(this.riktning) * 3.2)
     k.lookAt(this.blick)
     k.updateProjectionMatrix()
   }

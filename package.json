@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
-    "@fontsource-variable/overpass": "^6.0.1",
+    "@fontsource-variable/familjen-grotesk": "^6.0.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "^6.0.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

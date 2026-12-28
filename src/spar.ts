@@ -52,3 +52,56 @@ export class Sladdspar {
     })
   }
 }
+
+const ROK = 60
+
+/** Avgasrök: mjuka puffar som växer och tunnas ut. */
+export class Avgasrok {
+  readonly nat: THREE.Points
+  private pos = new Float32Array(ROK * 3)
+  private liv = new Float32Array(ROK)
+  private styrka = new Float32Array(ROK)
+  private fart: THREE.Vector3[] = Array.from({ length: ROK }, () => new THREE.Vector3())
+  private nr = 0
+  private vanta = 0
+  private ljus = { value: 1 }
+  private hojd = { value: 600 }
+
+  constructor() {
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3))
+    g.setAttribute('liv', new THREE.BufferAttribute(this.liv, 1))
+    g.setAttribute('styrka', new THREE.BufferAttribute(this.styrka, 1))
+    this.nat = new THREE.Points(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { ljus: this.ljus, hojd: this.hojd },
+      vertexShader: 'attribute float liv, styrka; uniform float hojd; varying float vA; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vA = liv * styrka * smoothstep(3.6, 6.0, -p.z); gl_PointSize = liv > 0.0 ? (0.16 + (1.0 - liv) * 0.6) * hojd / -p.z : 0.0; gl_Position = projectionMatrix * p; }',
+      fragmentShader: 'uniform float ljus; varying float vA; void main(){ float d = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vec3(0.86, 0.84, 0.82) * ljus, max(0.0, 1.0 - d) * vA * 0.34); }',
+    }))
+    this.nat.frustumCulled = false
+  }
+
+  uppdatera(dt: number, b: Bilfysik, pos: THREE.Vector3, rot: THREE.Quaternion, skarmhojd: number, morkt: boolean) {
+    this.hojd.value = skarmhojd
+    this.ljus.value = morkt ? 0.5 : 1
+    for (let i = 0; i < ROK; i++) {
+      if (this.liv[i] <= 0) continue
+      this.liv[i] = Math.max(0, this.liv[i] - dt * 0.85)
+      this.fart[i].multiplyScalar(1 - dt * 1.6)
+      for (let k = 0; k < 3; k++) this.pos[i * 3 + k] += this.fart[i].getComponent(k) * dt
+    }
+    this.vanta -= dt
+    if (this.vanta < 0 && Math.abs(b.fart) < 22 && b.iVatten === 0) {
+      this.vanta = 0.07
+      const m = b.modell
+      for (const s of m.id === 'sport' || m.vinge ? [-1, 1] : [-1]) {
+        const i = (this.nr = (this.nr + 1) % ROK)
+        const p = new THREE.Vector3(s * m.bredd * 0.31, m.markfri + 0.06, -(m.langd - m.overhang - m.hjulbas / 2)).applyQuaternion(rot).add(pos)
+        this.pos.set([p.x, p.y, p.z], i * 3)
+        this.fart[i].set((Math.random() - 0.5) * 0.3, 0.25, -0.9 - b.gasUt).applyQuaternion(rot).addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(rot), b.fart * 0.5)
+        this.liv[i] = 1
+        this.styrka[i] = 0.45 + b.gasUt * 0.55
+      }
+    }
+    for (const k of ['position', 'liv', 'styrka']) this.nat.geometry.getAttribute(k).needsUpdate = true
+  }
+}

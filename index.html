@@ -3,61 +3,93 @@
   <head>
     <meta charset="UTF-8" />
     <title>Kör Trollhättan</title>
-    <meta name="claude:search" content="Ett bilspel i 3D för webbläsaren där man kör fritt i centrala Trollhättan, med gator, hus, broar, fallen och kraftverken från OpenStreetMap och riktiga höjdskillnader. Dag, kväll och natt. Nio bilar att välja mellan, följekamera, minikarta, hastighetsmätare och styrning med tangentbord eller pekskärm. Körspel, driving game, open world." />
+    <meta name="claude:search" content="Ett bilspel i 3D för webbläsaren där man kör fritt i centrala Trollhättan, med gator, hus, broar, fallen och kraftverken från OpenStreetMap och riktiga höjdskillnader. Neonskylt och blå kvällshimmel. Nio bilar att välja mellan, nitro, följekamera, rund minikarta, varvräknare och styrning med tangentbord eller pekskärm. Körspel, driving game, open world." />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#12161a" />
+    <meta name="theme-color" content="#060b11" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23144a9e'/%3E%3Cpath d='M12 28 15 4h2l3 24z' fill='%23fff'/%3E%3C/svg%3E" />
   </head>
   <body>
     <canvas id="duk" aria-label="Spelvy"></canvas>
 
     <div id="hud" hidden>
-      <div id="gata" class="gatuskylt" role="status"></div>
-      <canvas id="minikarta" width="320" height="320" aria-label="Minikarta"></canvas>
-      <div id="matare"><b id="fart">0</b><span>km/h</span><i id="vaxel">1</i><div id="varv"><div></div></div></div>
+      <div id="tidruta"><svg id="tidikon" viewBox="0 0 24 24" aria-hidden="true"><path d="" /></svg><b id="klocka" class="disp"></b></div>
       <nav id="knappar">
-        <button id="k-meny" type="button">Byt bil</button>
-        <button id="k-kamera" type="button">Kamera</button>
-        <button id="k-aterstall" type="button">Återställ</button>
-        <button id="k-ljud" type="button" aria-pressed="true">Ljud på</button>
+        <button id="k-aterstall" type="button" aria-label="Ställ tillbaka bilen"><svg viewBox="0 0 24 24"><path d="M4 5v5h5M4.6 10a8 8 0 1 1-.4 4.5M8 15h8M9.5 15l.8-3h3.4l.8 3" /></svg><kbd>R</kbd></button>
+        <button id="k-kamera" type="button" aria-label="Byt kamera"><svg viewBox="0 0 24 24"><path d="M3 8h11v9H3zM14 11l6-3v9l-6-3" /></svg><kbd>C</kbd></button>
+        <button id="k-ljud" type="button" aria-pressed="true" aria-label="Ljud"><svg viewBox="0 0 24 24"><path d="M4 10v4h3l5 4V6L7 10zM15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10" /></svg><kbd>M</kbd></button>
+        <button id="k-meny" type="button" aria-label="Paus och meny"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12" /></svg><kbd>Esc</kbd></button>
       </nav>
+      <div id="kartruta"><canvas id="minikarta" width="432" height="432" aria-label="Minikarta"></canvas><i id="norr">N</i></div>
+      <div id="plats" role="status"><b id="gata" class="disp"></b><span id="omrade">Trollhättan</span></div>
+      <canvas id="matare" width="504" height="504" role="img" aria-label="Hastighet och varvtal"></canvas>
       <div id="touch" hidden>
         <div class="v">
           <button data-r="vanster" type="button" aria-label="Sväng vänster"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button>
           <button data-r="hoger" type="button" aria-label="Sväng höger"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg></button>
         </div>
         <div class="h">
-          <button data-r="handbroms" type="button">Hand&shy;broms</button>
+          <div><button data-r="nitro" type="button">Nitro</button><button data-r="handbroms" type="button">Hand&shy;broms</button></div>
           <button data-r="broms" type="button">Broms</button>
           <button data-r="gas" type="button">Gas</button>
         </div>
       </div>
     </div>
 
-    <main id="meny" hidden>
-      <h1>Kör Trollhättan</h1>
-      <section id="val">
-        <div id="bilrad">
-          <button id="forra" type="button" aria-label="Föregående bil"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button>
-          <div><h2 id="bilnamn"></h2><p id="biltext"></p></div>
-          <button id="nasta" type="button" aria-label="Nästa bil"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg></button>
-        </div>
-        <dl id="fakta"></dl>
-        <div id="lacker" role="group" aria-label="Färg"></div>
-        <div id="tider" role="group" aria-label="Tid på dygnet"></div>
-        <button id="kor" type="button">Kör</button>
-        <p id="hjalp"></p>
+    <main id="start" hidden>
+      <h1 class="neon"><span>Kör</span> <span>Trollhättan</span></h1>
+      <div id="startval">
+        <p id="startrad">Du har en bil. Du har en stad. Resten är upp till dig.</p>
+        <nav id="menylista">
+          <button id="m-kor" type="button">Kör fritt</button>
+          <button id="m-fortsatt" type="button" hidden>Fortsätt</button>
+          <button id="m-byt" type="button" hidden>Byt bil</button>
+          <button id="m-inst" type="button" data-panel="p-inst">Inställningar</button>
+          <button id="m-kontroll" type="button" data-panel="p-kontroll">Kontroller</button>
+          <button id="m-kallor" type="button">Källor</button>
+        </nav>
+      </div>
+      <section id="p-inst" class="panel sida" hidden>
+        <h2 class="disp">Inställningar</h2>
+        <div class="rad"><span>Tid på dygnet</span><div id="tider" class="seg" role="group" aria-label="Tid på dygnet"></div></div>
+        <div class="rad"><span>Kamera</span><div id="kameror" class="seg" role="group" aria-label="Kamera"></div></div>
+        <div class="rad"><span>Ljud</span><div id="ljudval" class="seg" role="group" aria-label="Ljud"></div></div>
+      </section>
+      <section id="p-kontroll" class="panel sida" hidden>
+        <h2 class="disp">Kontroller</h2>
+        <dl id="tangenter"></dl>
       </section>
     </main>
 
-    <div id="laddar"><h1>Kör Trollhättan</h1><p id="laddtext">Laddar kartan …</p></div>
+    <main id="meny" hidden>
+      <section id="bilinfo" class="panel">
+        <h2 id="bilnamn" class="disp"></h2>
+        <p id="biltext"></p>
+        <dl id="fakta"></dl>
+      </section>
+      <button id="tillbaka" type="button"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg>Tillbaka</button>
+      <button id="forra" class="pil" type="button" aria-label="Föregående bil"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button>
+      <button id="nasta" class="pil" type="button" aria-label="Nästa bil"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg></button>
+      <div id="lacker" class="panel" role="group" aria-label="Färg"></div>
+      <div id="flikar" role="group" aria-label="Bil"></div>
+      <button id="kor" class="disp" type="button"><span>Kör</span></button>
+    </main>
+
+    <div id="laddar">
+      <h1 class="neon"><span>Kör</span> <span>Trollhättan</span></h1>
+      <div id="laddfot">
+        <div><b>Bra att veta</b><p id="laddtips"></p></div>
+        <div id="laddrad"><span id="laddtext">Laddar kartan</span><b id="laddtal" class="disp">0</b></div>
+        <div id="laddvag" aria-hidden="true"></div>
+      </div>
+    </div>
     <div id="vatten"></div>
     <p id="kalla">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a>, via Overture Maps. <button id="omkallor" type="button">Alla källor</button></p>
     <dialog id="kallor">
-      <h2>Källor</h2>
+      <h2 class="disp">Källor</h2>
       <p>Gator, hus, vatten och platser: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a> (ODbL), hämtade via Overture Maps Foundation.</p>
       <p>Höjder: Copernicus DEM GLO-30. © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
       <p>Bilen Konceptet: CarConcept av Eric Chadwick, © Darmstadt Graphics Group, från en modell av Unity Fan, ur glTF Sample Assets (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Ändrad: komprimerad och utan logotyper.</p>
+      <p>Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk (SIL Open Font License 1.1).</p>
       <p>Hushöjder, fasader och landmärkenas detaljer är delvis uppskattade.</p>
       <form method="dialog"><button type="submit">Stäng</button></form>
     </dialog>

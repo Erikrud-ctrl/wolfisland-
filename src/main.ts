@@ -1,9 +1,12 @@
 import RAPIER from '@dimforge/rapier3d-compat'
-import '@fontsource-variable/overpass'
+import '@fontsource-variable/familjen-grotesk'
+import '@fontsource-variable/sofia-sans-extra-condensed'
+import '@fontsource-variable/sofia-sans-extra-condensed/wght-italic.css'
 import * as THREE from 'three'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BILAR, LACKER } from './bilar'
 import { byggBil, type Bilvisning } from './bilkaross'
@@ -13,7 +16,7 @@ import { Foljekamera } from './kamera'
 import { aterstallningsplats, laddaKarta, narmasteGata, vattenniva } from './karta'
 import { Ljus, TIDER, type Tid } from './ljus'
 import { Ljud } from './ljud'
-import { Sladdspar } from './spar'
+import { Avgasrok, Sladdspar } from './spar'
 import './stil.css'
 import { Styrning, type Handling } from './styrning'
 import { byggVarld } from './varld'
@@ -30,14 +33,33 @@ function minne(nyckel: string, varde?: string): string | null {
   }
 }
 
-async function starta() {
-  const [karta] = await Promise.all([laddaKarta(), RAPIER.init()])
-  $('laddtext').textContent = 'Bygger staden …'
+const TIPS = [
+  'Tunga bilar behöver längre bromssträcka. Bromsa före kurvan, inte i den.',
+  'Håll in Skift för nitro. Tanken fylls på av sig själv.',
+  'Kör du i älven sjunker bilen. Den ställs tillbaka på närmaste gata.',
+  'Bakhjulsdrivna bilar sladdar på handbromsen. Släpp gasen för att fånga upp dem.',
+  'Forsen hörs på långt håll. Följ ljudet till kraftverken.',
+]
+$('laddtips').textContent = TIPS[Math.floor(Math.random() * TIPS.length)]
+$('laddvag').innerHTML = '<i></i>'.repeat(44)
+/** Visar hur långt laddningen har kommit och låter webbläsaren hinna rita. */
+async function framsteg(procent: number, text: string) {
+  $('laddtext').textContent = text
+  $('laddtal').textContent = String(procent)
+  ;[...$('laddvag').children].forEach((e, i) => e.classList.toggle('pa', i < (procent / 100) * 44))
   await new Promise((r) => setTimeout(r, 30))
+}
+
+async function starta() {
+  await framsteg(6, 'Laddar kartan')
+  const [karta] = await Promise.all([laddaKarta(), RAPIER.init()])
+  await framsteg(34, 'Laddar typsnitt')
+  await Promise.all(['850 32px', 'italic 850 32px'].map((f) => document.fonts.load(`${f} "Sofia Sans Extra Condensed Variable"`)).concat(document.fonts.load('600 16px "Familjen Grotesk Variable"'))).catch(() => {})
+  await framsteg(42, 'Bygger staden')
 
   // --- Rendering -----------------------------------------------------------
   const renderare = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('duk'), antialias: true, powerPreference: 'high-performance' })
-  renderare.toneMapping = THREE.ACESFilmicToneMapping
+  renderare.toneMapping = THREE.NeutralToneMapping
   renderare.shadowMap.enabled = true
   renderare.shadowMap.type = THREE.PCFShadowMap
   let tathet = Math.min(devicePixelRatio, mobil ? 1.5 : 2)
@@ -52,8 +74,10 @@ async function starta() {
   const handelser = new RAPIER.EventQueue(true)
   const varld = byggVarld(karta, RAPIER, fysik, { mobil, ...klocka })
   scen.add(varld.grupp)
+  await framsteg(88, 'Ställer fram bilarna')
   const spar = new Sladdspar()
-  scen.add(spar.nat)
+  const rok = new Avgasrok()
+  scen.add(spar.nat, rok.nat)
   const hud = new Hud(karta)
   const kamera = new Foljekamera()
   kamera.mark = (x, z) => varld.terrang.hojd(x, z)
@@ -61,10 +85,21 @@ async function starta() {
 
   // Sken runt starka ljus. Hoppas över på mobil, där det kostar för mycket.
   const komp = new EffectComposer(renderare, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.55, 1.9)
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.15, 0.6, 1.0)
   komp.addPass(new RenderPass(scen, kamera.kamera))
   komp.addPass(bloom)
   komp.addPass(new OutputPass())
+  // Sista steget i bilden: mättnad, kontrast och mörkare hörn
+  const ton = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, ton: { value: new THREE.Vector3(1, 1, 0) } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 ton; varying vec2 vUv;
+      void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        c = mix(vec3(g), c, ton.x); c = (c - 0.42) * ton.y + 0.42;
+        vec2 d = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - ton.z * smoothstep(0.12, 0.62, dot(d, d) * 1.5);
+        gl_FragColor = vec4(c, 1.0); }`,
+  })
+  komp.addPass(ton)
 
   // Halvljus: ett brett sken per sida, på mobil ett gemensamt
   const halvljus = (mobil ? [0] : [0.6, -0.6]).map((x) => {
@@ -84,7 +119,8 @@ async function starta() {
   let bil!: Bilfysik
   let visning!: Bilvisning
   const garage = new Map<string, Bilvisning>()
-  let lage: 'meny' | 'kor' = 'meny'
+  let lage: 'start' | 'meny' | 'kor' = 'start'
+  let harKort = false
 
   const pos = new THREE.Vector3()
   const rot = new THREE.Quaternion()
@@ -155,14 +191,18 @@ async function starta() {
   }
 
   // --- Tid på dygnet -------------------------------------------------------------
-  let tidpunkt: Tid = (minne('kt-tid') as Tid) in TIDER ? (minne('kt-tid') as Tid) : 'kvall'
+  let minuter = 0
+  let tidpunkt: Tid = (minne('kt-tid2') as Tid) in TIDER ? (minne('kt-tid2') as Tid) : 'kvall'
   const sattTid = (t: Tid) => {
     tidpunkt = t
-    minne('kt-tid', t)
+    minne('kt-tid2', t)
     ljus.satt(t)
     varld.ljussatt(TIDER[t])
     for (const l of halvljus) l.intensity = TIDER[t].stralkastare * (mobil ? 520 : 300)
     bloom.strength = TIDER[t].bloom
+    ton.uniforms.ton.value.fromArray(TIDER[t].ton)
+    minuter = TIDER[t].klocka
+    $('tidikon').firstElementChild!.setAttribute('d', TIDER[t].lampor ? 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z' : 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19')
     $('tider').querySelectorAll('button').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.t === t)))
   }
   for (const t of Object.keys(TIDER) as Tid[]) {
@@ -175,28 +215,44 @@ async function starta() {
   }
 
   // --- Meny ------------------------------------------------------------------------
-  const DRIFT = { fram: 'Fram', bak: 'Bak', fyr: 'Fyrhjul' }
   const ritaMeny = () => {
     const m = BILAR[bilnr]
     $('bilnamn').textContent = m.namn
     $('biltext').textContent = m.text
+    // Staplarna räknas ut från samma mått som körkänslan
+    const andel = (v: number, a: number, b: number) => Math.max(0.12, Math.min(1, (v - a) / (b - a)))
+    const staplar: [string, number][] = [
+      ['Toppfart', andel(Math.cbrt((m.hk * 735) / (0.6 * m.cda)), 42, 98)],
+      ['Acceleration', andel(m.hk / m.vikt, 0.02, 0.3)],
+      ['Väghållning', andel(m.grepp - m.tpHojd * 0.35, 0.5, 1.02)],
+      ['Vikt', andel(m.vikt, 700, 2500)],
+    ]
     $('fakta').replaceChildren(
-      ...[['Effekt', `${m.hk} hk`], ['Vikt', `${m.vikt.toLocaleString('sv-SE')} kg`], ['Drivning', DRIFT[m.drivning]]].map(([a, b]) => {
+      ...staplar.map(([a, v]) => {
         const d = document.createElement('div')
         const dt = document.createElement('dt')
         const dd = document.createElement('dd')
         dt.textContent = a
-        dd.textContent = b
+        dd.style.setProperty('--v', `${Math.round(v * 100)}%`)
+        dd.setAttribute('aria-label', `${Math.round(v * 10)} av 10`)
         d.append(dt, dd)
         return d
       }),
     )
+    $('flikar').querySelectorAll('button').forEach((k, i) => {
+      k.setAttribute('aria-pressed', String(i === bilnr))
+      if (i === bilnr && lage === 'meny') k.scrollIntoView({ block: 'nearest', inline: 'center' })
+    })
     $('lacker').querySelectorAll('button').forEach((k, i) => k.setAttribute('aria-pressed', String(i === lacknr)))
   }
   LACKER.forEach((l, i) => {
     const k = document.createElement('button')
     k.type = 'button'
-    k.style.backgroundColor = l.farg
+    const ruta = document.createElement('i')
+    ruta.style.backgroundColor = l.farg
+    const namn = document.createElement('span')
+    namn.textContent = l.namn
+    k.append(ruta, namn)
     k.setAttribute('aria-label', l.namn)
     k.onclick = () => {
       lacknr = i
@@ -211,50 +267,114 @@ async function starta() {
     las()
     valjBil({ x: pos.x, z: pos.z, riktning: riktning() })
   }
+  BILAR.forEach((m, i) => {
+    const k = document.createElement('button')
+    k.type = 'button'
+    k.textContent = m.namn
+    k.onclick = () => i !== bilnr && bladdra(i - bilnr)
+    $('flikar').append(k)
+  })
   $('forra').onclick = () => bladdra(-1)
   $('nasta').onclick = () => bladdra(1)
 
   const visaPekskarm = () => {
     document.body.classList.add('pekskarm')
     $('touch').hidden = false
-    $('hjalp').textContent = 'Styr med vänster tumme. Gas, broms och handbroms med höger. Håll gärna mobilen liggande.'
+    visaKontroller(true)
   }
-  $('hjalp').textContent = 'Kör med piltangenterna eller WASD. Mellanslag är handbroms, R ställer tillbaka bilen, C byter kamera, M stänger av ljudet.'
+  const visaKontroller = (pek: boolean) => {
+    const rader = pek
+      ? [['Sväng', 'Pilarna till vänster'], ['Gas och broms', 'Knapparna till höger'], ['Backa', 'Håll in Broms'], ['Nitro', 'Nitro'], ['Handbroms', 'Handbroms'], ['Kamera, ljud, paus', 'Ikonerna']]
+      : [['Gas', 'W eller ↑'], ['Broms och back', 'S eller ↓'], ['Sväng', 'A D eller ← →'], ['Handbroms', 'Mellanslag'], ['Nitro', 'Skift eller N'], ['Ställ tillbaka bilen', 'R'], ['Byt kamera', 'C'], ['Ljud', 'M'], ['Paus', 'Esc']]
+    $('tangenter').replaceChildren(...rader.flatMap(([a, b]) => {
+      const dt = document.createElement('dt')
+      const dd = document.createElement('dd')
+      dt.textContent = a
+      dd.textContent = b
+      return [dt, dd]
+    }))
+  }
+  visaKontroller(false)
 
-  const oppnaMeny = () => {
-    if (lage === 'meny' || bil.iVatten > 0) return
-    lage = 'meny'
-    // Bilen ställs tillbaka på gatan så att den går att visa upp och byta
+  /** Byter mellan startsidan, garaget och körningen. */
+  const visaLage = (nytt: typeof lage) => {
+    lage = nytt
+    $('start').hidden = nytt !== 'start'
+    $('meny').hidden = nytt !== 'meny'
+    $('hud').hidden = nytt !== 'kor'
+    $('m-kor').hidden = harKort
+    $('m-fortsatt').hidden = $('m-byt').hidden = !harKort
+    if (nytt !== 'kor') {
+      ljud.tysta()
+      styrning.slapp()
+    }
+    visaPanel(null)
+    ritaMeny()
+    const forst = nytt === 'meny' ? $('kor') : $(harKort ? 'm-fortsatt' : 'm-kor')
+    if (nytt !== 'kor' && !mobil) forst.focus({ preventScroll: true })
+  }
+  const visaPanel = (id: string | null) => {
+    for (const k of $('menylista').querySelectorAll<HTMLElement>('[data-panel]')) {
+      const pa = k.dataset.panel === id
+      k.setAttribute('aria-expanded', String(pa))
+      $(k.dataset.panel!).hidden = !pa
+    }
+  }
+  const oppnaGarage = () => {
+    if (bil.iVatten > 0) return
     stallTillbaka()
-    ljud.tysta()
-    $('meny').hidden = false
-    $('hud').hidden = true
-    ;($('kor') as HTMLButtonElement).focus({ preventScroll: true })
+    visaLage('meny')
   }
   const kor = () => {
     ljud.starta()
-    lage = 'kor'
-    $('meny').hidden = true
-    $('hud').hidden = false
+    harKort = true
+    visaLage('kor')
     ;(document.activeElement as HTMLElement | null)?.blur()
-    styrning.slapp()
     synka()
   }
-  $('kor').onclick = kor
-  $('omkallor').onclick = () => $<HTMLDialogElement>('kallor').showModal()
+  $('kor').onclick = $('m-fortsatt').onclick = kor
+  $('m-kor').onclick = $('m-byt').onclick = oppnaGarage
+  $('tillbaka').onclick = () => visaLage('start')
+  $('omkallor').onclick = $('m-kallor').onclick = () => $<HTMLDialogElement>('kallor').showModal()
+  for (const k of $('menylista').querySelectorAll<HTMLElement>('[data-panel]')) k.onclick = () => visaPanel(k.getAttribute('aria-expanded') === 'true' ? null : k.dataset.panel!)
+
+  /** En rad knappar där en är vald */
+  const segment = (id: string, val: [string, () => boolean, () => void][]) => {
+    const rita = () => [...$(id).children].forEach((k, i) => k.setAttribute('aria-pressed', String(val[i][1]())))
+    for (const [namn, , gor] of val) {
+      const k = document.createElement('button')
+      k.type = 'button'
+      k.textContent = namn
+      k.onclick = () => {
+        gor()
+        rita()
+      }
+      $(id).append(k)
+    }
+    rita()
+    return rita
+  }
+  const vaxlaLjud = () => {
+    $('k-ljud').setAttribute('aria-pressed', String(ljud.vaxla()))
+    ritaLjud()
+  }
+  const ritaKamera = segment('kameror', ([['Långt', 'langt'], ['Nära', 'nara'], ['Huv', 'huv']] as const).map(([n, l]) => [n, () => kamera.lage === l, () => (kamera.lage = l)]))
+  const ritaLjud = segment('ljudval', [['På', () => ljud.pa, () => ljud.pa || vaxlaLjud()], ['Av', () => !ljud.pa, () => ljud.pa && vaxlaLjud()]])
 
   const handla = (h: Handling) => {
-    if (h === 'ljud') {
-      const pa = ljud.vaxla()
-      $('k-ljud').textContent = pa ? 'Ljud på' : 'Ljud av'
-      $('k-ljud').setAttribute('aria-pressed', String(pa))
-    }
-    if (lage === 'meny') {
-      if (h === 'meny') kor()
+    if (h === 'ljud') vaxlaLjud()
+    if (lage !== 'kor') {
+      if (h === 'meny') {
+        if (lage === 'meny') visaLage('start')
+        else if (harKort && !$<HTMLDialogElement>('kallor').open) kor()
+      }
       return
     }
-    if (h === 'meny') oppnaMeny()
-    if (h === 'kamera') kamera.byt()
+    if (h === 'meny') visaLage('start')
+    if (h === 'kamera') {
+      kamera.byt()
+      ritaKamera()
+    }
     if (h === 'aterstall' && bil.iVatten === 0) stallTillbaka()
   }
   const styrning = new Styrning($('touch'), handla, visaPekskarm)
@@ -264,6 +384,11 @@ async function starta() {
       handla(h)
     }
   addEventListener('keydown', (e) => {
+    if (lage === 'start' && (e.code === 'ArrowDown' || e.code === 'ArrowUp')) {
+      const k = [...$('menylista').querySelectorAll('button')].filter((b) => !b.hidden)
+      const i = k.indexOf(document.activeElement as HTMLButtonElement)
+      k[(i + (e.code === 'ArrowDown' ? 1 : -1) + k.length) % k.length].focus()
+    }
     if (lage !== 'meny') return
     if (e.code === 'ArrowLeft') bladdra(-1)
     if (e.code === 'ArrowRight') bladdra(1)
@@ -294,6 +419,7 @@ async function starta() {
   let matning = 0
 
   const stega = (dt: number) => {
+    if (lage === 'start') return
     const reglage = lage === 'kor' ? styrning.las(dt) : STILLA
     rest += dt
     while (rest >= STEG) {
@@ -345,16 +471,22 @@ async function starta() {
       n.children[0].rotation.x = h.vinkel
     })
     visning.ljus(ljus.nu.stralkastare > 0, lage === 'kor' && bil.bromsar, bil.backar)
-    if (lage === 'meny') kamera.visaUpp(p, riktning(), tid, bil.modell)
+    visning.grupp.visible = lage !== 'start' || harKort
+    if (lage === 'start' && !harKort) kamera.vy(tid)
+    else if (lage === 'start') kamera.folj(0, p, q, 0, hast, bil.modell, fysik, RAPIER, bil.kropp)
+    else if (lage === 'meny') kamera.visaUpp(p, riktning(), tid, bil.modell)
     else {
-      kamera.folj(dt, p, q, bil.fart, hast, bil.modell, fysik, RAPIER, bil.kropp)
+      kamera.folj(dt, p, q, bil.fart, hast, bil.modell, fysik, RAPIER, bil.kropp, bil.nitroPa)
       hud.uppdatera(bil, p.x, p.z, riktning(), dt)
+      const nu = Math.floor((minuter += dt / 2)) % 1440
+      $('klocka').textContent = `${String(Math.floor(nu / 60)).padStart(2, '0')}:${String(nu % 60).padStart(2, '0')}`
       ljud.uppdatera(bil, true, Math.max(0, 1 - Math.hypot(p.x + 560, p.z - 190) / 260))
     }
+    rok.uppdatera(dt, bil, p, q, innerHeight * tathet, ljus.nu.lampor > 0)
     klocka.tid.value = tid
-    ljus.folj(kamera.kamera, mark.hojd(p.x, p.z))
+    ljus.folj(kamera.kamera, mark.hojd(kamera.kamera.position.x, kamera.kamera.position.z))
     varld.uppdatera(dt, kamera.kamera.position)
-    if (ljus.nu.bloom > 0 && !mobil) komp.render(dt)
+    if (!mobil) komp.render(dt)
     else renderare.render(scen, kamera.kamera)
   }
 
@@ -381,12 +513,13 @@ async function starta() {
     }
   })
 
-  $('meny').hidden = false
+  visaLage('start')
+  await framsteg(100, 'Klart')
   $('laddar').classList.add('klar')
   setTimeout(() => ($('laddar').hidden = true), 600)
 
   // För automatiska tester i webbläsaren
-  if (import.meta.env.DEV) Object.assign(window, { spel: { kamera, karta, renderare, scen, stega, rita, sattTid, mark, get bil() { return bil }, pos } })
+  if (import.meta.env.DEV) Object.assign(window, { spel: { oppnaGarage, kamera, karta, renderare, scen, stega, rita, sattTid, mark, get bil() { return bil }, pos } })
 }
 
 starta().catch((fel) => {

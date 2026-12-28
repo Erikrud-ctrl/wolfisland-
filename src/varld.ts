@@ -5,6 +5,7 @@ import { DJUP, HOJD_TROTTOAR, HOJD_VAG, forsniva, punkter, tillKant, triangulera
 import { byggFors } from './fors'
 import { byggLandmarken, egenFasad } from './landmarken'
 import { byggLampkarta, lampljus, medLampljus, type Ljussattning } from './ljus'
+import { byggRekvisita } from './rekvisita'
 import { Terrang } from './terrang'
 import * as tex from './texturer'
 
@@ -63,7 +64,7 @@ function variera(m: THREE.MeshStandardMaterial, styrka: number, vata?: { value: 
          // Vattenpölar i svackorna och en blöt film på resten
          float pol = smoothstep(0.5, 0.62, texture2D(map, vMapUv * 0.031).g / max(textureLod(map, vMapUv, 9.0).g, 0.01) * 0.5 + 0.06 * (texture2D(map, vMapUv * 0.21).g - 0.3));
          roughnessFactor = mix(roughnessFactor, mix(0.32, 0.13, pol), vata);
-         diffuseColor.rgb *= 1.0 - vata * mix(0.42, 0.62, pol);`,
+         diffuseColor.rgb *= 1.0 - vata * mix(0.34, 0.6, pol);`,
       )
     s.fragmentShader = s.fragmentShader.replace(
       '#include <map_fragment>',
@@ -77,8 +78,8 @@ function variera(m: THREE.MeshStandardMaterial, styrka: number, vata?: { value: 
   return medLampljus(m)
 }
 
-const PUTS = ['#e8d3a4', '#efe6d2', '#d9b48a', '#c9cdc6', '#e4c1a0', '#d8d2c4', '#b9c4c4', '#e9dcc0']
-const TEGEL = ['#b5674a', '#a3573f', '#c08a62', '#8f4d3c', '#c9a77a', '#ad6a50']
+const PUTS = ['#ecd094', '#f0e0bc', '#dfb07e', '#ddd2bd', '#e9c4a0', '#f3ead6', '#c99a74', '#e8cc9c', '#bfc6c9', '#dba288']
+const TEGEL = ['#b06450', '#9c5546', '#caa276', '#8f5548', '#d2b48a', '#ac6c56']
 const TRA = ['#8c2f22', '#e9e4d6', '#e2c98b', '#b9c3bd', '#f1efe8', '#93a29a']
 const PLAT = ['#c9ccce', '#8f999f', '#b7b1a4', '#7c8b95']
 const TAKFARG = ['#9c4a34', '#8a3f2e', '#4a4b4f', '#5a5450', '#a8573c']
@@ -199,19 +200,19 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
     }
   }
   const vata = { value: 0 }
-  const asfalt = variera(new THREE.MeshStandardMaterial({ map: tex.asfalt(), roughness: 0.93 }), 0.55, vata)
+  const asfalt = variera(new THREE.MeshStandardMaterial({ map: tex.asfalt(), roughness: 0.86 }), 0.35, vata)
   const plattor = variera(new THREE.MeshStandardMaterial({ map: tex.plattor(), roughness: 0.9 }), 0.3, vata)
   const sten = variera(new THREE.MeshStandardMaterial({ map: tex.gatsten(), roughness: 0.9 }), 0.4, vata)
   const torgsten = variera(new THREE.MeshStandardMaterial({ map: tex.torgsten(), roughness: 0.85 }), 0.25, vata)
   const gras = variera(new THREE.MeshStandardMaterial({ map: tex.gras(), roughness: 1 }), 0.6, undefined, true)
   const betong = new THREE.MeshStandardMaterial({ map: tex.betong(), roughness: 0.92 })
-  markyta(karta.vag, HOJD_VAG, asfalt, 7, 'asfalt')
-  markyta(karta.trottoar, HOJD_TROTTOAR, plattor, 3.2, 'sten')
+  markyta(karta.vag, HOJD_VAG, asfalt, 11, 'asfalt')
+  markyta(karta.trottoar, HOJD_TROTTOAR, plattor, 5, 'sten')
   markyta(karta.torg, HOJD_TROTTOAR, torgsten, 9.6, 'sten')
-  markyta(karta.gard, HOJD_TROTTOAR, sten, 3, 'sten')
+  markyta(karta.gard, HOJD_TROTTOAR, sten, 3.4, 'sten')
   markyta(karta.gras, HOJD_TROTTOAR, gras, 6, 'gras')
   // Ett lager strax under täcker hårfina springor mellan ytorna
-  markyta(karta.land, HOJD_VAG - 0.04, asfalt, 7, 'asfalt')
+  markyta(karta.land, HOJD_VAG - 0.04, asfalt, 11, 'asfalt')
 
   // --- Kanter: kantsten, kajer och brosidor --------------------------------
   const kant = new Byggare()
@@ -246,8 +247,7 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
   const klippa = new Byggare()
   kanter(klippa, karta.klippa, (_, z) => forsniva(karta, z) - DJUP, HOJD_TROTTOAR, 5)
   visa(klippa.geometri(), new THREE.MeshStandardMaterial({ map: tex.berg(), roughness: 0.95, side: THREE.DoubleSide }))
-  const kantmaterial = betong.clone()
-  kantmaterial.side = THREE.DoubleSide
+  const kantmaterial = medLampljus(new THREE.MeshStandardMaterial({ map: betong.map, color: '#efe3d0', roughness: 0.85, side: THREE.DoubleSide }))
   visa(kant.geometri(), kantmaterial)
   // Ljus kantsten ovanpå trottoarkanten
   const topp = new Byggare()
@@ -265,12 +265,12 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
         const [bx, bz] = q[k + 1]
         const [ya, yb] = [T.hojd(ax, az) + y, T.hojd(bx, bz) + y]
         const l2 = Math.hypot(bx - ax, bz - az) / 2.4
-        b.fyr([[ax - nx, ya, az - nz], [ax + nx, ya, az + nz], [bx + nx, yb, bz + nz], [bx - nx, yb, bz - nz]], [0, 1, 0], [[0, 0], [0.1, 0], [0.1, l2], [0, l2]])
+        b.fyr([[bx - nx, yb, bz - nz], [bx + nx, yb, bz + nz], [ax + nx, ya, az + nz], [ax - nx, ya, az - nz]], [0, 1, 0], [[0, l2], [0.1, l2], [0.1, 0], [0, 0]])
       }
     }
   }
-  for (const l of karta.kantsten) band(topp, l, 0.13, HOJD_TROTTOAR + 0.012)
-  const toppmaterial = new THREE.MeshStandardMaterial({ map: betong.map, color: '#d8d6d0', roughness: 0.9, side: THREE.DoubleSide })
+  for (const l of karta.kantsten) band(topp, l, 0.24, HOJD_TROTTOAR + 0.014)
+  const toppmaterial = medLampljus(new THREE.MeshStandardMaterial({ map: betong.map, color: '#f7ecda', roughness: 0.85, side: THREE.DoubleSide }))
   visa(topp.geometri(), toppmaterial)
 
   // --- Vatten --------------------------------------------------------------
@@ -329,6 +329,7 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
   const fasader = byggHus(karta, T, visa, lada, miljo)
   byggTrad(karta, T, grupp, lada, miljo.mobil)
   const lyktor = byggLyktor(karta, T, grupp, lada, miljo.natt)
+  const rekvisita = byggRekvisita(karta, T, grupp, lada, miljo.mobil)
   const landmarken = byggLandmarken(karta, T, grupp, lada, miljo)
 
   // --- Räcken på broar och runt spelområdet ------------------------------------
@@ -461,6 +462,7 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
       fors.uppdatera(dt, kamera)
       lyktor.uppdatera(kamera, T)
       landmarken.uppdatera(dt)
+      rekvisita.uppdatera(kamera)
     },
     ljussatt(l) {
       vata.value = l.vata
@@ -489,14 +491,104 @@ function fasadval(h: Hus): { sort: tex.Fasadsort; farg: string; butik: boolean }
     case 'offentlig':
       return s < 0.6 ? { sort: 'tegel', farg: valj(TEGEL, s, 1), butik: false } : { sort: 'puts', farg: valj(PUTS, s, 1), butik: false }
     case 'stenhus':
-      return s < 0.45 ? { sort: 'tegel', farg: valj(TEGEL, s, 1), butik: true } : { sort: 'puts', farg: valj(PUTS, s, 1), butik: true }
+      return s < 0.24 ? { sort: 'tegel', farg: valj(TEGEL, s, 1), butik: true } : { sort: 'puts', farg: valj(PUTS, s, 1), butik: true }
     default:
-      return s < 0.5 ? { sort: 'tegel', farg: valj(TEGEL, s, 1), butik: false } : { sort: 'puts', farg: valj(PUTS, s, 1), butik: false }
+      return s < 0.34 ? { sort: 'tegel', farg: valj(TEGEL, s, 1), butik: false } : { sort: 'puts', farg: valj(PUTS, s, 1), butik: false }
   }
 }
 
-function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt: { value: number } }) {
-  void miljo
+/** Flyttar in en ring lika långt från alla kanter. Ger null om formen är för trång. */
+function krymp(p: Punkt[], d: number): Punkt[] | null {
+  const ren = p.filter((q, i) => Math.hypot(q.x - p[(i + 1) % p.length].x, q.z - p[(i + 1) % p.length].z) > 0.4)
+  if (ren.length !== p.length || p.length > 40) return null
+  const ut = p.map((q, i) => {
+    const a = p[(i + p.length - 1) % p.length]
+    const b = p[(i + 1) % p.length]
+    const [l1, l2] = [Math.hypot(q.x - a.x, q.z - a.z), Math.hypot(b.x - q.x, b.z - q.z)]
+    const n1 = [(q.z - a.z) / l1, -(q.x - a.x) / l1]
+    const n2 = [(b.z - q.z) / l2, -(b.x - q.x) / l2]
+    const k = 1 + n1[0] * n2[0] + n1[1] * n2[1]
+    if (k < 0.35) return null
+    return { x: q.x + ((n1[0] + n2[0]) / k) * d, z: q.z + ((n1[1] + n2[1]) / k) * d }
+  })
+  if (ut.some((q) => !q)) return null
+  const u = ut as Punkt[]
+  // Alla kanter måste behålla sin riktning, annars har formen vikt sig
+  for (let i = 0; i < p.length; i++) {
+    const j = (i + 1) % p.length
+    if ((p[j].x - p[i].x) * (u[j].x - u[i].x) + (p[j].z - p[i].z) * (u[j].z - u[i].z) <= 0.2) return null
+  }
+  return u
+}
+
+const PLATTAK = ['#3c3f46', '#4d7a6c', '#35373d', '#8d4433', '#4a3f3b', '#5a8577', '#7c3b30']
+
+function byggMansard(hamta: (sort: string, x: number, z: number) => Byggare, ytter: Punkt[], inre: Punkt[], h0: number, s: number, farg: THREE.Color, mx: number, mz: number) {
+  const H = 2.9
+  const tf = new THREE.Color(valj(PLATTAK, s, 7))
+  const sida = hamta(tf.r > tf.b * 2 ? 'pannor' : 'plattak', mx, mz)
+  const vit = new THREE.Color('#f0eadc').lerp(farg, 0.3)
+  const q = [[0, 0], [0.05, 0], [0.05, 0.03], [0, 0.03]]
+  for (let i = 0; i < ytter.length; i++) {
+    const j = (i + 1) % ytter.length
+    const [a, b, c, d] = [ytter[i], ytter[j], inre[j], inre[i]]
+    const L = Math.hypot(b.x - a.x, b.z - a.z)
+    const n = [-(b.z - a.z) / L, 0, (b.x - a.x) / L]
+    const lut = Math.hypot(H, 1.7)
+    sida.fyr([[a.x, h0, a.z], [b.x, h0, b.z], [c.x, h0 + H, c.z], [d.x, h0 + H, d.z]], [(n[0] * H) / lut, 1.7 / lut, (n[2] * H) / lut], [[0, 0], [L / 2.4, 0], [L / 2.4 - 0.7, 1.4], [0.7, 1.4]], tf)
+    // Takkupor med fönster
+    const u = [(b.x - a.x) / L, (b.z - a.z) / L]
+    const antal = Math.floor((L - 3) / 4.3)
+    for (let k = 0; k < antal; k++) {
+      const t = (L - (antal - 1) * 4.3) / 2 + k * 4.3
+      const P = (du: number, ut: number, y: number) => [a.x + u[0] * (t + du) - n[0] * ut, h0 + y, a.z + u[1] * (t + du) - n[2] * ut]
+      const [w, y0, y1, f] = [0.72, 0.5, 2.15, 0.22]
+      const ram = hamta('slat', mx, mz)
+      hamta('kupa', mx, mz).fyr([P(-w, f, y0), P(w, f, y0), P(w, f, y1), P(-w, f, y1)], n, [[k + i * 7, 0], [k + i * 7 + 1, 0], [k + i * 7 + 1, 1], [k + i * 7, 1]], vit)
+      ram.fyr([P(w, f, y0), P(w, 1.4, y0), P(w, 1.4, y1), P(w, f, y1)], [u[0], 0, u[1]], q, tf)
+      ram.fyr([P(-w, 1.4, y0), P(-w, f, y0), P(-w, f, y1), P(-w, 1.4, y1)], [-u[0], 0, -u[1]], q, tf)
+      ram.fyr([P(-w - 0.12, f - 0.14, y1), P(w + 0.12, f - 0.14, y1), P(w + 0.12, 1.6, y1 + 0.2), P(-w - 0.12, 1.6, y1 + 0.2)], [0, 1, 0], q, tf)
+      ram.fyr([P(-w - 0.12, f - 0.14, y1 - 0.14), P(w + 0.12, f - 0.14, y1 - 0.14), P(w + 0.12, f - 0.14, y1), P(-w - 0.12, f - 0.14, y1)], n, q, vit)
+    }
+  }
+  const { pos, index } = triangulera([[inre.flatMap((p) => [p.x * 100, -p.z * 100])]], 0)
+  const b = hamta('platt', mx, mz)
+  const bas = b.pos.length / 3
+  for (let i = 0; i < pos.length; i += 3) {
+    b.pos.push(pos[i], h0 + H + b.bas, pos[i + 2])
+    b.nor.push(0, 1, 0)
+    b.uv.push(pos[i] / 5, pos[i + 2] / 5)
+    b.farg.push(tf.r * 1.6, tf.g * 1.6, tf.b * 1.6)
+  }
+  b.index.push(...index.map((i) => i + bas))
+  // Skorstenar längs takets mitt
+  const rekt = minstaRektangel(inre)
+  const [c, si] = [Math.cos(rekt.v), Math.sin(rekt.v)]
+  const mur = hamta('tegel', mx, mz)
+  const mf = new THREE.Color('#a86a52')
+  for (let k = 0; k < Math.min(5, Math.floor(rekt.l / 9)); k++) {
+    const uu = -rekt.l / 2 + 4 + k * 9
+    const ww = ((k % 2) - 0.5) * rekt.b * 0.3
+    if (!iRing(inre, rekt.cx + uu * c - ww * si, rekt.cz + uu * si + ww * c)) continue
+    const P = (du: number, dw: number, y: number) => [rekt.cx + (uu + du) * c - (ww + dw) * si, h0 + H + y, rekt.cz + (uu + du) * si + (ww + dw) * c]
+    const [w, e, y] = [0.65, 0.4, 1.5]
+    const hn = [[-w, -e], [w, -e], [w, e], [-w, e]]
+    for (let m = 0; m < 4; m++) {
+      const [p0, p1] = [hn[m], hn[(m + 1) % 4]]
+      const nl = [[0, -1], [1, 0], [0, 1], [-1, 0]][m]
+      mur.fyr([P(p1[0], p1[1], 0), P(p0[0], p0[1], 0), P(p0[0], p0[1], y), P(p1[0], p1[1], y)], [nl[0] * c - nl[1] * si, 0, nl[0] * si + nl[1] * c], [[0, 0.02], [0.04, 0.02], [0.04, 0.1], [0, 0.1]], mf)
+    }
+    hamta('slat', mx, mz).fyr(hn.map(([p, r]) => P(p * 1.12, r * 1.15, y)).reverse(), [0, 1, 0], q, new THREE.Color('#2e2c2b'))
+  }
+}
+
+function iRing(p: Punkt[], x: number, z: number) {
+  let inne = false
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i].z > z !== p[j].z > z && x < ((p[j].x - p[i].x) * (z - p[i].z)) / (p[j].z - p[i].z) + p[i].x) inne = !inne
+  return inne
+}
+
+function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobil: boolean })  {
   const fonster = { value: 0 }
   let markniva = 0
   const BIT = 300
@@ -522,7 +614,7 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
       // Skärmtak: skiva på stolpar
       const { pos, index } = triangulera([h.p], h.h + markniva)
       const b = hamta('platt', mx, mz)
-      const f = new THREE.Color('#6d7174')
+      const f = new THREE.Color('#a9aba6')
       const bas = b.pos.length / 3
       b.pos.push(...pos)
       for (let i = 0; i < pos.length / 3; i++) {
@@ -546,11 +638,14 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
     const farg = new THREE.Color(val.farg).multiplyScalar(ljus)
     const vaning = h.h / h.v
     const butik = val.butik && h.v > 1
+    // Bottenvåningen är butiker eller huggen sten med valv
+    const botten = butik ? ((h.s * 37) % 1 < 0.45 || egen ? 'butik' : 'valv') : ''
     const rekt = minstaRektangel(ytter)
     const fyllnad = ringArea(ytter) / rekt.area
     const sadel = ringar.length === 1 && fyllnad > 0.8 && rekt.b < 17 && rekt.b > 2 && !['kontor', 'hall'].includes(h.t)
     const vagghojd = sadel && h.t === 'villa' ? h.h - 0.6 : h.h
 
+    const lister: [Punkt, Punkt, number[], number][] = []
     for (const r of ringar) {
       for (let i = 0; i < r.length; i++) {
         const [a, b] = [r[i], r[(i + 1) % r.length]]
@@ -564,7 +659,8 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
         const vagg = (sort: string, y0: number, y1: number, v0: number, v1: number, f: THREE.Color) =>
           hamta(sort, mx, mz).fyr([[a.x, y0, a.z], [b.x, y0, b.z], [b.x, y1, b.z], [a.x, y1, a.z]], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], f)
         if (butik) {
-          vagg('butik', 0, vaning, 0, 0.5, farg)
+          vagg(botten, 0, vaning, i % 2 && botten === 'butik' ? 0.5 : 0, i % 2 && botten === 'butik' ? 1 : 0.5, farg.clone().lerp(new THREE.Color('#fff6e6'), 0.45))
+          if (L > 1) lister.push([a, b, n, vaning])
           vagg(val.sort, vaning, vagghojd, 0, (vagghojd - vaning) / vaning / 2, farg)
         } else vagg(val.sort, 0, vagghojd, 0, vagghojd / vaning / 2, farg)
 
@@ -574,6 +670,32 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
           lada(cx, markniva + h.h / 2, cz, L / 2, h.h / 2 + 0.5, 0.3, Math.atan2(-(b.z - a.z), b.x - a.x))
         }
       }
+    }
+
+    if (['kontor', 'hall', 'garage'].indexOf(h.t) < 0 && h.v > 1) for (let i = 0; i < ytter.length; i++) {
+      const [a, b] = [ytter[i], ytter[(i + 1) % ytter.length]]
+      const L = Math.hypot(b.x - a.x, b.z - a.z)
+      if (L > 1) lister.push([a, b, [-(b.z - a.z) / L, 0, (b.x - a.x) / L], vagghojd - 0.12])
+    }
+    // Utskjutande lister mellan våningarna och under taket
+    for (const [a, b, n, y] of lister) {
+      const topp = y > vagghojd - 0.3
+      const [d, t] = topp ? [0.34, 0.34] : [0.16, 0.24]
+      const f = farg.clone().lerp(new THREE.Color('#fff8ec'), 0.55)
+      const list = hamta('slat', mx, mz)
+      const A = [a.x + n[0] * d, a.z + n[2] * d]
+      const B = [b.x + n[0] * d, b.z + n[2] * d]
+      const q = [[0, 0], [0.05, 0], [0.05, 0.03], [0, 0.03]]
+      list.fyr([[A[0], y - t / 2, A[1]], [B[0], y - t / 2, B[1]], [B[0], y + t / 2, B[1]], [A[0], y + t / 2, A[1]]], n, q, f)
+      list.fyr([[A[0], y + t / 2, A[1]], [B[0], y + t / 2, B[1]], [b.x, y + t / 2, b.z], [a.x, y + t / 2, a.z]], [0, 1, 0], q, f)
+      list.fyr([[a.x, y - t / 2, a.z], [b.x, y - t / 2, b.z], [B[0], y - t / 2, B[1]], [A[0], y - t / 2, A[1]]], [0, -1, 0], q, f.clone().multiplyScalar(0.6))
+    }
+
+    // Stenhus får brutet tak med takkupor, om formen tillåter det
+    const mansard = !sadel && !egen && h.v >= 3 && ['stenhus', 'offentlig', 'hus', 'flerbostad'].includes(h.t) && h.s < 0.82 ? krymp(ytter, 1.7) : null
+    if (mansard && ringar.length === 1) {
+      byggMansard(hamta, ytter, mansard, vagghojd, h.s, farg, mx, mz)
+      continue
     }
 
     if (sadel) {
@@ -635,12 +757,14 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
 
   const material: Record<string, THREE.Material> = {
     platt: new THREE.MeshStandardMaterial({ map: tex.takpapp(), vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }),
+    plattak: new THREE.MeshStandardMaterial({ map: tex.falsatPlat(), vertexColors: true, roughness: 0.55, metalness: 0.15, side: THREE.DoubleSide }),
     pannor: new THREE.MeshStandardMaterial({ map: tex.takpannor(), vertexColors: true, roughness: 0.8 }),
   }
-  for (const sort of tex.FASADER) {
-    const { karta: map, grovhet } = tex.fasad(sort)
+  for (const sort of [...tex.FASADER, 'kupa'] as const) {
+    const { karta: map, grovhet } = sort === 'kupa' ? tex.takkupa() : tex.fasad(sort, !miljo.mobil)
     const m = new THREE.MeshStandardMaterial({ map, roughnessMap: grovhet, vertexColors: true, roughness: 0.92 })
-    const andel = { butik: 0.8, kontor: 0.3, glasvagg: 0.5, kraftverk: 0.75, gotik: 0.9, plat: 0.2 }[sort as string] ?? 0.42
+    const andel = { butik: 0.88, valv: 0.5, kontor: 0.42, glasvagg: 0.55, kraftverk: 0.75, gotik: 0.9, plat: 0.2, kupa: 0.4 }[sort as string] ?? 0.45
+    const rutnat = sort === 'kupa' ? '1.0, 1.0' : '4.0, 2.0'
     m.onBeforeCompile = (s) => {
       s.uniforms.fonster = fonster
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fonster;').replace(
@@ -648,16 +772,17 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
         `#include <emissivemap_fragment>
          if (fonster > 0.0) {
            // Varje fönster har ett eget slumptal som avgör om det är tänt och i vilken ton
-           vec2 cell = floor(vRoughnessMapUv * vec2(4.0, 2.0) + 0.001);
+           vec2 cell = floor(vRoughnessMapUv * vec2(${rutnat}) + 0.001);
            float t1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
            float t2 = fract(t1 * 57.31);
-           float glasyta = 1.0 - smoothstep(0.25, 0.7, texelRoughness.g);
-           vec3 ton = mix(vec3(1.0, 0.5, 0.17), vec3(1.0, 0.74, 0.45), t2);
-           // Gardiner, takljus och möbler antyds så att rutorna inte blir jämna
-           vec2 fu = fract(vRoughnessMapUv * vec2(4.0, 2.0));
-           float gardin = smoothstep(0.10, 0.0, abs(fu.x - 0.5) - 0.17 + 0.09 * fract(t1 * 91.0)) * 0.6 + 0.4;
-           float inne = gardin * (0.35 + 0.65 * smoothstep(0.2, 0.85, fu.y)) * (0.75 + 0.25 * sin(fu.x * 43.0 + t2 * 20.0) * step(0.5, t2));
-           totalEmissiveRadiance += glasyta * step(1.0 - ${andel.toFixed(2)}, t1) * ton * inne * (0.35 + t2 * 0.65) * fonster;
+           float glasyta = 1.0 - smoothstep(0.3, 0.7, texelRoughness.g);
+           // Varmt ljus i de flesta rum, svalare vitt i några
+           vec3 ton = t2 < 0.72 ? mix(vec3(1.0, 0.72, 0.36), vec3(1.0, 0.86, 0.6), t2 * 1.3) : vec3(0.86, 0.93, 1.0);
+           vec2 fu = fract(vRoughnessMapUv * vec2(${rutnat}));
+           float gardin = 0.72 + 0.28 * smoothstep(0.02, 0.0, abs(fu.x - 0.5) - 0.12 - 0.05 * fract(t1 * 91.0));
+           float inne = gardin * (0.72 + 0.28 * smoothstep(0.2, 0.75, fu.y));
+           totalEmissiveRadiance += glasyta * step(1.0 - ${andel.toFixed(2)}, t1) * ton * inne * (0.42 + fract(t1 * 13.0) * 0.34) * fonster;
+           totalEmissiveRadiance += texelRoughness.r * vec3(1.0, 0.9, 0.72) * 0.9 * fonster;
          }`,
       )
     }
@@ -671,7 +796,7 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { natt
 function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobil: boolean) {
   // Kronan består av korsade lövskivor med normaler som pekar utåt, vilket ger mjuk skuggning
   const skivor: THREE.BufferGeometry[] = []
-  const antal = mobil ? 9 : 14
+  const antal = mobil ? 11 : 20
   for (let i = 0; i < antal; i++) {
     const g = new THREE.PlaneGeometry(1.5, 1.5)
     const y = 1 - (2 * (i + 0.5)) / antal
@@ -690,14 +815,14 @@ function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobi
     skivor.push(g)
   }
   const krona = mergeGeometries(skivor)
-  const stam = new THREE.CylinderGeometry(0.13, 0.2, 1, 6, 1, true).translate(0, 0.5, 0)
+  const stam = new THREE.CylinderGeometry(0.15, 0.24, 1, 7, 1, true).translate(0, 0.5, 0)
   const lovmaterial = new THREE.MeshStandardMaterial({ map: tex.lov(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 })
   // Behåll normalerna utåt även på skivornas baksidor, annars får kronan ljusa kanter
   lovmaterial.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
   }
   medLampljus(lovmaterial)
-  const stammaterial = new THREE.MeshStandardMaterial({ color: '#574a3c', roughness: 1 })
+  const stammaterial = medLampljus(new THREE.MeshStandardMaterial({ color: '#5d4b3b', roughness: 1 }))
 
   const bitar = new Map<string, [number, number, number][]>()
   karta.trad.forEach(([cx, cy], i) => {
@@ -724,7 +849,7 @@ function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobi
       const y = T.hojd(x, z)
       m.compose(new THREE.Vector3(x, y + hojd * 0.66, z), q, new THREE.Vector3(bredd, hojd * 0.38, bredd))
       kronor.setMatrixAt(j, m)
-      f.setHSL(0.22 + ((a * 13) % 1) * 0.06, 0.32, 0.6 + ((a * 5) % 1) * 0.25)
+      f.setHSL(0.26 + ((a * 13) % 1) * 0.06, 0.24, 0.36 + ((a * 5) % 1) * 0.16)
       kronor.setColorAt(j, f)
       m.compose(new THREE.Vector3(x, y - 0.2, z), q, new THREE.Vector3(1 + a * 0.6, hojd * 0.6, 1 + a * 0.6))
       stammar.setMatrixAt(j, m)
@@ -740,15 +865,15 @@ function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobi
 }
 
 function byggLyktor(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, natt: { value: number }) {
-  const stolpe = new THREE.CylinderGeometry(0.05, 0.085, 6.2, 8).translate(0, 3.1, 0)
-  const arm = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6).rotateX(Math.PI / 2).translate(0, 6.15, 0.5)
-  const huvud = new THREE.BoxGeometry(0.24, 0.1, 0.6).translate(0, 6.13, 1.15)
+  const stolpe = new THREE.CylinderGeometry(0.055, 0.1, 7.6, 7, 1, true).translate(0, 3.8, 0)
+  const arm = new THREE.CylinderGeometry(0.035, 0.035, 1.1, 6).rotateX(Math.PI / 2 - 0.12).translate(0, 7.55, 0.5)
+  const huvud = new THREE.SphereGeometry(0.27, 10, 4, 0, 6.3, 0, 1.6).scale(1, 0.7, 1).translate(0, 7.46, 1.15)
   // Två runda lampor på en låg stolpe för torgen
   const plats = torglampor(karta)
   const antal = karta.lyktor.length
-  const n = new THREE.InstancedMesh(mergeGeometries([stolpe, arm, huvud]), new THREE.MeshStandardMaterial({ color: '#3b4144', roughness: 0.5, metalness: 0.6 }), antal)
+  const n = new THREE.InstancedMesh(mergeGeometries([stolpe, arm, huvud]), medLampljus(new THREE.MeshStandardMaterial({ color: '#726c4c', roughness: 0.55, metalness: 0.25 })), antal)
   const gloder = new THREE.MeshBasicMaterial({ color: '#ffd9a0' })
-  const glas = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.03, 0.52).translate(0, 6.07, 1.15), gloder, antal)
+  const glas = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 10, 4, 0, 6.3, 1.5, 1.65).translate(0, 7.46, 1.15), gloder, antal)
   const torg = new THREE.InstancedMesh(mergeGeometries([new THREE.CylinderGeometry(0.045, 0.09, 3.9, 8).translate(0, 1.95, 0), new THREE.CylinderGeometry(0.16, 0.2, 0.3, 10).translate(0, 0.15, 0)]), n.material, plats.length)
   const klot = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 14, 10).translate(0, 4.05, 0), gloder, plats.length)
   const m = new THREE.Matrix4()
@@ -760,7 +885,7 @@ function byggLyktor(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, na
     m.makeRotationY(Math.atan2(Math.cos(v), -Math.sin(v))).setPosition(x, y, z)
     n.setMatrixAt(i, m)
     glas.setMatrixAt(i, m)
-    ljus.push(x + Math.cos(v) * 1.15, y + 6.05, z - Math.sin(v) * 1.15, y)
+    ljus.push(x + Math.cos(v) * 1.15, y + 7.36, z - Math.sin(v) * 1.15, y)
     if (tillKant(karta, x, z) > 0) lada(x, y + 2, z, 0.09, 2, 0.09, 0)
   })
   plats.forEach(([x, z], i) => {
@@ -794,7 +919,7 @@ function byggLyktor(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, na
   }
   const gloria = plan(
     `attribute vec4 lampa; varying vec2 vU; varying float vA; void main(){ vU = position.xy; vec4 p = viewMatrix * vec4(lampa.xyz, 1.0); float d = -p.z; vA = smoothstep(420.0, 60.0, d); p.xy += position.xy * (0.9 + d * 0.012); p.z += 0.5; gl_Position = projectionMatrix * p; if (d > 430.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }`,
-    `varying vec2 vU; varying float vA; uniform float styrka; void main(){ float d = length(vU); float a = pow(max(0.0, 1.0 - d), 3.0); gl_FragColor = vec4(vec3(1.0, 0.66, 0.34) * a * vA * styrka * 0.55, 1.0); }`,
+    `varying vec2 vU; varying float vA; uniform float styrka; void main(){ float d = length(vU); float a = pow(max(0.0, 1.0 - d), 3.0); gl_FragColor = vec4(vec3(1.0, 0.78, 0.5) * a * vA * styrka * 0.5, 1.0); }`,
   )
   const spegling = plan(
     `attribute vec4 lampa; varying vec2 vU; varying float vA; uniform float mark;

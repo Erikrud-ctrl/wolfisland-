@@ -31,6 +31,7 @@ export interface Bilmodell {
   bakljus: { y: number; b: number; h: number }
   flak?: boolean
   spoiler?: boolean
+  /** Hög bakvinge, diffusor och breda skärmar */ vinge?: boolean
   /** Hur mycket hytten smalnar av uppåt */ smalna: number
   svartStotfangare?: boolean
   /** Kantig åttiotalsform */ retro?: boolean
@@ -87,6 +88,15 @@ export const BILAR: Bilmodell[] = [
     framljus: { y: 0.57, b: 0.34, h: 0.1 }, bakljus: { y: 0.74, b: 0.5, h: 0.08 }, smalna: 0.24, spoiler: true,
   },
   {
+    id: 'rally', namn: 'Rallyhatchen', text: 'Turbo, fyrhjulsdrift och en vinge som inte går att missa. Vaknar vid 4 000 varv.',
+    hk: 310, vikt: 1390, nm: 420, drivning: 'fyr', vaxlar: V6, slutvaxel: 3.9, varvMax: 7200, grepp: 1.1, tpHojd: 0.48, viktFram: 0.6, cda: 0.74, fjader: 1.95,
+    langd: 4.33, bredd: 1.92, hojd: 1.42, hjulbas: 2.65, overhang: 0.88, hjulradie: 0.34, hjulbredd: 0.255, markfri: 0.13,
+    kaross: [[0.1, 0.21], [0.01, 0.33], [0.02, 0.52], [0.12, 0.7], [0.42, 0.81], [1.2, 0.96], [3.6, 1.03], [4.18, 1.01], [4.27, 0.92], [4.29, 0.6], [4.33, 0.42], [4.26, 0.22]],
+    hytt: [[1.16, 0.93], [1.92, 1.35], [2.25, 1.41], [3.0, 1.41], [3.5, 1.33], [4.16, 1.0]],
+    rutor: [[[1.55, 1.02], [2.02, 1.31], [2.55, 1.35], [2.55, 1.02]], [[2.63, 1.02], [2.63, 1.35], [3.05, 1.33], [3.52, 1.14], [3.44, 1.04]]],
+    framljus: { y: 0.67, b: 0.42, h: 0.11 }, bakljus: { y: 0.86, b: 0.42, h: 0.15 }, smalna: 0.22, vinge: true,
+  },
+  {
     id: 'suv', namn: 'Stadsjeepen', text: 'Fyrhjulsdrift och högt markavstånd. Bra på gräs, kränger i svängarna.',
     hk: 235, vikt: 1890, nm: 480, drivning: 'fyr', vaxlar: V6, slutvaxel: 3.7, varvMax: 4900, grepp: 0.97, tpHojd: 0.68, viktFram: 0.55, cda: 0.9, fjader: 1.45, diesel: true,
     langd: 4.7, bredd: 1.9, hojd: 1.7, hjulbas: 2.8, overhang: 0.88, hjulradie: 0.375, hjulbredd: 0.235, markfri: 0.25,
@@ -127,9 +137,10 @@ export const BILAR: Bilmodell[] = [
 export const LACKER = [
   { namn: 'Svart', farg: '#101113' },
   { namn: 'Silver', farg: '#a9adb0' },
-  { namn: 'Vit', farg: '#e6e6e2' },
-  { namn: 'Röd', farg: '#8e1414' },
-  { namn: 'Blå', farg: '#16305e' },
+  { namn: 'Vit', farg: '#ecebe6' },
+  { namn: 'Röd', farg: '#941710' },
+  { namn: 'Blå', farg: '#1636c8' },
+  { namn: 'Gul', farg: '#e0a010' },
   { namn: 'Grön', farg: '#1d3a2c' },
   { namn: 'Beige', farg: '#a08e6c' },
 ]

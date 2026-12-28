@@ -12,6 +12,7 @@ export interface Reglage {
   broms: number
   /** -1 höger, 1 vänster */ ratt: number
   handbroms: boolean
+  nitro?: boolean
 }
 
 /** Markens höjd och vattenytan på en plats */
@@ -62,6 +63,8 @@ export class Bilfysik {
   vaxel = 1
   varv = 900
   gasUt = 0
+  /** Kvar i tanken, 0–1 */ nitro = 1
+  nitroPa = false
   bromsar = false
   /** m/s framåt */ fart = 0
   iVatten = 0
@@ -275,6 +278,13 @@ export class Bilfysik {
     if (this.back) drag = -Math.min(drag, m.vikt * 3.2 * m.hjulradie) * (v < -9 ? 0 : 1)
     // Motorbroms
     if (gas < 0.05 && Math.abs(v) > 1.5) drag -= Math.sign(v) * m.nm * 0.13 * utv
+    // Nitro: en extra knuff som räcker några sekunder och sedan fylls på långsamt
+    this.nitroPa = !!r.nitro && gas > 0.2 && !this.back && this.nitro > 0.02
+    this.nitro = Math.max(0, Math.min(1, this.nitro + (this.nitroPa ? -STEG / 3.5 : r.nitro ? 0 : STEG / 14)))
+    if (this.nitroPa && this.hjul.some((h) => h.kontakt)) {
+      const F = m.vikt * 4.2 * STEG
+      k.applyImpulse({ x: fram.x * F, y: fram.y * F, z: fram.z * F }, true)
+    }
     const drivPerHjul = drag / drivna.length / m.hjulradie
 
     // --- Däckkrafter ------------------------------------------------------------
