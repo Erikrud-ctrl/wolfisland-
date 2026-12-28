@@ -2,19 +2,56 @@
 <html lang="sv">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0d7e49" />
-    <meta name="description" content="Träningsplanering för Wargöns IK – block, pass och övningar som anpassas efter ålder, spelform och antal spelare." />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="WIK Träning" />
-    <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
-    <link rel="apple-touch-icon" href="./icon-180.png" />
-    <title>WIK Träning</title>
+    <title>Kör Trollhättan</title>
+    <meta name="claude:search" content="Ett bilspel i 3D för webbläsaren där man kör fritt i en kvadratkilometer av centrala Trollhättan, med gator, hus, broar och vatten från OpenStreetMap. Åtta bilar att välja mellan, följekamera, minikarta, hastighetsmätare och styrning med tangentbord eller pekskärm. Körspel, driving game, open world." />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#12161a" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23144a9e'/%3E%3Cpath d='M12 28 15 4h2l3 24z' fill='%23fff'/%3E%3C/svg%3E" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <canvas id="duk" aria-label="Spelvy"></canvas>
+
+    <div id="hud" hidden>
+      <div id="gata" class="gatuskylt" role="status"></div>
+      <canvas id="minikarta" width="320" height="320" aria-label="Minikarta"></canvas>
+      <div id="matare"><b id="fart">0</b><span>km/h</span><i id="vaxel">1</i><div id="varv"><div></div></div></div>
+      <nav id="knappar">
+        <button id="k-meny" type="button">Byt bil</button>
+        <button id="k-kamera" type="button">Kamera</button>
+        <button id="k-aterstall" type="button">Återställ</button>
+        <button id="k-ljud" type="button" aria-pressed="true">Ljud på</button>
+      </nav>
+      <div id="touch" hidden>
+        <div class="v">
+          <button data-r="vanster" type="button" aria-label="Sväng vänster"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button>
+          <button data-r="hoger" type="button" aria-label="Sväng höger"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg></button>
+        </div>
+        <div class="h">
+          <button data-r="handbroms" type="button">Hand&shy;broms</button>
+          <button data-r="broms" type="button">Broms</button>
+          <button data-r="gas" type="button">Gas</button>
+        </div>
+      </div>
+    </div>
+
+    <main id="meny" hidden>
+      <h1>Kör Trollhättan</h1>
+      <section id="val">
+        <div id="bilrad">
+          <button id="forra" type="button" aria-label="Föregående bil"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" /></svg></button>
+          <div><h2 id="bilnamn"></h2><p id="biltext"></p></div>
+          <button id="nasta" type="button" aria-label="Nästa bil"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" /></svg></button>
+        </div>
+        <dl id="fakta"></dl>
+        <div id="lacker" role="group" aria-label="Färg"></div>
+        <button id="kor" type="button">Kör</button>
+        <p id="hjalp"></p>
+      </section>
+    </main>
+
+    <div id="laddar"><h1>Kör Trollhättan</h1><p id="laddtext">Laddar kartan …</p></div>
+    <div id="vatten"></div>
+    <p id="kalla">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a>, via Overture Maps</p>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

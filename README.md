@@ -1,53 +1,57 @@
-# Wargöns IK Träning
+# Kör Trollhättan
 
-Träningsplanering för Wargöns IK. En webbapp för mobilen som bygger träningspass efter lagets ålder och spelform och räknar om varje övning efter hur många som är på plats.
+Prototyp av ett bilspel i 3D för webbläsaren. Du kör fritt i en kvadratkilometer av centrala Trollhättan, med gator, hus, broar, vatten och träd från OpenStreetMap. Byggt med Three.js (grafik), Rapier (fysik) och Vite.
 
-## Vad appen gör
+Det här repot innehöll tidigare Wargöns IK:s träningsapp. Den finns kvar i git-historiken, senast i commit `8da5cc8`.
 
-- **Ålder och spelform.** Laget ställs in med ålder; spelformen (5 mot 5, 7 mot 7, 9 mot 9, 11 mot 11) följer SvFF:s nationella spelformer men kan ändras.
-- **Block.** Välj ett tema (t.ex. *Passa och ta emot*) och 2–8 pass. Passen stegras från grund, via övningar under press, till matchlikt.
-- **Inför passet.** Fyll i antal spelare, målvakter, tränare, yta och tid. Lagindelning, antal ytor, mått, material och tider räknas om.
-- **Passet.** Uppvärmning → färdighetsövning → spelövning → matchspel, alltid med temat som röd tråd. Varje övning har en animerad planskiss, instruktioner och coachingpunkter. Enskilda övningar kan bytas ut.
-- **Extra moment.** Skadeförebyggande uppvärmning (från 10 år), målvaktsmoment parallellt med färdighetsövningen och fys utan boll (från 15 år).
-- **Favoriter och dolda övningar.** Favoriter väljs i första hand när de passar passets steg. Dolda övningar väljs aldrig.
-- **Egna övningar.** Välj en mall (smålagsspel, bollinnehav, rondo, duell, avslut m.fl.), ställ in upplägget och skriv egna instruktioner. Övningen får animerad skiss och skalas som de inbyggda.
-- **Egna pass.** Bygg ett fristående pass från noll: lägg till moment, välj övning ur banken med filter, sätt minuter per moment och spara passet som mall. Inför varje körning fylls antal spelare i och lagindelning och mått räknas om.
-- **Planera i förväg.** Lägg ett eget pass eller ett pass i ett block på ett datum med förväntat antal spelare. Startsidan visar kommande pass, och material och lagindelning syns direkt. På plats ändras antalet och allt räknas om, medan valda övningar ligger kvar.
-- **Vid planen.** Tidtagning per moment med ljudsignal, och en kort utvärdering efter passet som sparas i blockets historik.
+## Styrning
 
-Allt sparas lokalt på enheten. Appen fungerar utan täckning när den har öppnats en gång och kan läggas på hemskärmen.
+| | Tangentbord | Pekskärm |
+| --- | --- | --- |
+| Gas / broms och back | W / S eller pil upp / ned | Knapparna till höger |
+| Sväng | A / D eller pil vänster / höger | Pilarna till vänster |
+| Handbroms | Mellanslag | Handbroms |
+| Ställ tillbaka bilen | R | Återställ |
+| Byt kamera | C | Kamera |
+| Ljud av/på | M | Ljud |
+| Byt bil | Esc | Byt bil |
 
 ## Utveckling
 
 ```bash
 npm install
 npm run dev       # utvecklingsserver
-npm test          # tester för skalning, övningsbank och planering
+npm test          # tester av bilfysik och karta
 npm run build     # bygger till dist/
 ```
 
+Kartan ligger färdig i `public/karta.json`. Hämta ny data med:
+
+```bash
+pip install pyarrow shapely
+python3 scripts/hamta_karta.py --ny
+```
+
+Området ändras med `LON0` och `LAT0` överst i skriptet.
+
 ## Struktur
 
-| Sökväg | Innehåll |
+| Fil | Innehåll |
 | --- | --- |
-| `src/domain/formats.ts` | Spelformerna: planmått, mål, boll, speltid |
-| `src/domain/themes.ts` | Teman med fokus per spelform |
-| `src/domain/alloc.ts` | Fördelning av spelare på ytor, lag och jokrar |
-| `src/domain/builders*.ts` | Byggare som gör en övningsmall till lagindelning, mått och skiss |
-| `src/domain/drills/` | Övningsbanken, en fil per tema |
-| `src/domain/bank.ts` | Den aktiva banken: inbyggda och egna övningar, favoriter och dolda |
-| `src/domain/templates.ts` | Mallarna som egna övningar byggs från |
-| `src/domain/own.ts` | Egna pass: mall, tider och vad som hoppas över med dagens förutsättningar |
-| `src/domain/plan.ts` | Planering på datum: datumhantering och sortering av kommande pass |
-| `src/domain/planner.ts` | Blockplanering, tidsfördelning, byte av övning, materiallista |
-| `src/ui/` | Skärmarna och den animerade planskissen |
+| `scripts/hamta_karta.py` | Hämtar OpenStreetMap-data och gör om den till ytor, kanter och hus |
+| `src/karta.ts` | Läser kartan, hittar närmaste gata och återställningsplats |
+| `src/varld.ts` | Bygger staden: mark, hus, vatten, träd, räcken och kollisionsytor |
+| `src/texturer.ts` | Ritar alla texturer i koden |
+| `src/bilar.ts` | Bilarnas mått, vikt, motor och grepp. Här ändras körkänslan |
+| `src/bilkaross.ts` | Bygger bilarnas utseende av måtten |
+| `src/fysik.ts` | Fjädring, däckgrepp, motor, växellåda och vatten |
+| `src/kamera.ts`, `src/styrning.ts`, `src/hud.ts`, `src/ljud.ts` | Kamera, reglage, mätare och minikarta, ljud |
 
-En ny övning läggs till genom att beskriva den som en `DrillDef` i rätt temafil. Testerna kör sedan övningen mot 4–30 spelare, 0–3 målvakter och olika ytor.
+## Vad som är riktigt och vad som är uppskattat
 
-## Publicering
+- **Från OpenStreetMap:** gatornas läge, namn och klass, husens form, vatten, broar, övergångsställen, parkeringar, grönytor och utritade träd.
+- **Uppskattat:** hushöjder (saknas för nästan alla hus i datan), fasader, takform, gatubredder, vägmarkeringar, träd i skogsområden och lyktstolpar. Marken är helt platt.
 
-`.github/workflows/deploy.yml` bygger och publicerar till GitHub Pages vid push till `main`. Slå på Pages under *Settings → Pages → Source: GitHub Actions*.
+## Kartdata
 
-## Underlag
-
-Övningarna är skrivna för appen. Upplägg, begrepp, mått och tider bygger på en genomgång av bland annat SvFF:s spelarutbildningsplan och spelregler för barn- och ungdomsfotboll, distrikts- och föreningsplaner, nordiska och internationella förbund, akademier samt forskning om smålagsspel. Källorna listas i appen under Inställningar.
+© [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyright), licens ODbL 1.0. Datan hämtas via [Overture Maps Foundation](https://overturemaps.org/). Källangivelsen måste finnas kvar synligt i spelet. `public/karta.json` är en bearbetad databas från OpenStreetMap och omfattas av samma licens.
