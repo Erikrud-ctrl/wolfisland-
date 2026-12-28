@@ -14,6 +14,13 @@ export interface Reglage {
   handbroms: boolean
 }
 
+/** Markens höjd och vattenytan på en plats */
+export interface Mark {
+  hojd(x: number, z: number): number
+  vatten(x: number, z: number): number | null
+}
+const PLATT: Mark = { hojd: () => 0, vatten: () => null }
+
 export interface Hjul {
   fast: THREE.Vector3
   fram: boolean
@@ -58,6 +65,7 @@ export class Bilfysik {
   bromsar = false
   /** m/s framåt */ fart = 0
   iVatten = 0
+  private yta = 0
   readonly modell: Bilmodell
   private R: typeof RAPIER
   private varld: RAPIER.World
@@ -68,6 +76,7 @@ export class Bilfysik {
   private styvhet: [number, number]
   private dampning: [number, number]
   private vilotryck = 0.1
+  private mark: Mark
   private pos = new THREE.Vector3()
   private rot = new THREE.Quaternion()
 
@@ -77,7 +86,9 @@ export class Bilfysik {
     modell: Bilmodell,
     underlag: Map<number, Underlag>,
     plats: { x: number; z: number; riktning: number },
+    mark: Mark = PLATT,
   ) {
+    this.mark = mark
     this.R = R
     this.varld = varld
     this.modell = modell
@@ -93,8 +104,8 @@ export class Bilfysik {
     const tpz = (m.viktFram - 0.5) * m.hjulbas
     this.kropp = varld.createRigidBody(
       R.RigidBodyDesc.dynamic()
-        .setTranslation(plats.x, 0.12, plats.z)
-        .setRotation({ x: 0, y: Math.sin(plats.riktning / 2), z: 0, w: Math.cos(plats.riktning / 2) })
+        .setTranslation(plats.x, mark.hojd(plats.x, plats.z) + 0.12, plats.z)
+        .setRotation(this.lutning(plats))
         .setAdditionalMassProperties(m.vikt, { x: 0, y: m.tpHojd, z: tpz }, troghet, { x: 0, y: 0, z: 0, w: 1 })
         .setAngularDamping(0.12)
         .setCcdEnabled(true)
@@ -138,8 +149,8 @@ export class Bilfysik {
   }
 
   flytta(plats: { x: number; z: number; riktning: number }) {
-    this.kropp.setTranslation({ x: plats.x, y: 0.15, z: plats.z }, true)
-    this.kropp.setRotation({ x: 0, y: Math.sin(plats.riktning / 2), z: 0, w: Math.cos(plats.riktning / 2) }, true)
+    this.kropp.setTranslation({ x: plats.x, y: this.mark.hojd(plats.x, plats.z) + 0.15, z: plats.z }, true)
+    this.kropp.setRotation(this.lutning(plats), true)
     this.kropp.setLinvel({ x: 0, y: 0, z: 0 }, true)
     this.kropp.setAngvel({ x: 0, y: 0, z: 0 }, true)
     this.kropp.setLinearDamping(0)
@@ -149,6 +160,19 @@ export class Bilfysik {
     this.back = false
     this.styrvinkel = 0
     for (const h of this.hjul) h.varv = 0
+  }
+
+  /** Bilens läge på en plats, lutad som marken. */
+  private lutning(p: { x: number; z: number; riktning: number }) {
+    const d = 1.5
+    const n = new THREE.Vector3(this.mark.hojd(p.x - d, p.z) - this.mark.hojd(p.x + d, p.z), 2 * d, this.mark.hojd(p.x, p.z - d) - this.mark.hojd(p.x, p.z + d)).normalize()
+    const upp = new THREE.Vector3(0, 1, 0)
+    const q = new THREE.Quaternion().setFromUnitVectors(upp, n).multiply(new THREE.Quaternion().setFromAxisAngle(upp, p.riktning))
+    return { x: q.x, y: q.y, z: q.z, w: q.w }
+  }
+
+  get backar() {
+    return this.back
   }
 
   get valtad() {
@@ -333,14 +357,19 @@ export class Bilfysik {
 
   /** Hanterar bilen när den hamnat i vattnet. Ger true när däcken inte längre har kontakt med marken. */
   private vatten(hast: THREE.Vector3): boolean {
-    if (this.pos.y > -0.9) return false
+    // Vattenytan behöver bara slås upp när bilen är under marknivån
+    if (this.iVatten === 0 && this.pos.y > this.mark.hojd(this.pos.x, this.pos.z) - 0.6) return false
+    const yta = this.mark.vatten(this.pos.x, this.pos.z)
+    if (yta !== null) this.yta = yta
+    else if (this.iVatten === 0) return false
+    if (this.iVatten === 0 && this.pos.y > this.yta + 0.6) return false
     const m = this.modell
     if (this.iVatten === 0) {
       this.kropp.setLinearDamping(1.6)
       this.kropp.setAngularDamping(1.8)
     }
     this.iVatten += STEG
-    const under = Math.min(1, Math.max(0, (-1.7 - this.pos.y) / 0.9))
+    const under = Math.min(1, Math.max(0, (this.yta - this.pos.y) / 0.9))
     // Flyter först och tar sedan in vatten
     const lyft = under * m.vikt * G * Math.max(0.55, 1.5 - this.iVatten * 0.45)
     const p = new THREE.Vector3(0, m.tpHojd + 0.4, 0.25).applyQuaternion(this.rot).add(this.pos)

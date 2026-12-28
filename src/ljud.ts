@@ -10,6 +10,7 @@ export class Ljud {
   private filter!: BiquadFilterNode
   private dack!: GainNode
   private vind!: GainNode
+  private fors!: GainNode
   private brus!: AudioBuffer
   private senasteKrock = 0
 
@@ -55,6 +56,7 @@ export class Ljud {
     }
     this.dack = brusljud('bandpass', 950, 5)
     this.vind = brusljud('lowpass', 420, 0.5)
+    this.fors = brusljud('lowpass', 900, 0.4)
   }
 
   vaxla() {
@@ -63,7 +65,7 @@ export class Ljud {
     return this.pa
   }
 
-  uppdatera(b: Bilfysik, aktiv: boolean) {
+  uppdatera(b: Bilfysik, aktiv: boolean, fall = 0) {
     if (!this.ctx) return
     const t = this.ctx.currentTime
     // Fyrcylindrig fyrtaktare tänder två gånger per varv
@@ -73,12 +75,13 @@ export class Ljud {
     this.motor.gain.setTargetAtTime(aktiv && b.varv > 300 ? 0.1 + b.gasUt * 0.17 : 0, t, 0.06)
     const slir = Math.max(...b.hjul.map((h) => (h.underlag === 'gras' ? h.slir * 0.15 : h.slir)))
     this.dack.gain.setTargetAtTime(aktiv ? Math.min(0.6, Math.max(0, slir - 0.15) * 0.7) : 0, t, 0.05)
+    this.fors.gain.setTargetAtTime(aktiv ? fall * fall * 0.5 : 0, t, 0.3)
     this.vind.gain.setTargetAtTime(aktiv ? Math.min(0.35, Math.abs(b.fart) * 0.0075) : 0, t, 0.1)
   }
 
   tysta() {
     if (!this.ctx) return
-    for (const g of [this.motor, this.dack, this.vind]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
+    for (const g of [this.motor, this.dack, this.vind, this.fors]) g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05)
   }
 
   private small(niva: number, frekvens: number, langd: number) {

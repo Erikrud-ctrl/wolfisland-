@@ -23,9 +23,17 @@ export interface Gata {
 export interface Karta {
   kalla: string
   mitt: [number, number]
-  halv: number
+  /** spelområdet: väst, syd, öst, nord i meter från nollpunkten */
+  ram: [number, number, number, number]
   kuliss: number
-  vatten: Ringar[]
+  terrang: { x0: number; y0: number; nx: number; ny: number; ruta: number; z: number[] }
+  /** vattenytan genom fallen: [meter norrut, höjd i cm] */
+  fors: [number, number][]
+  /** y saknas för forsen, där nivån följer fors-profilen */
+  vatten: { p: Ringar; y?: number }[]
+  torg: Ringar[]
+  klippa: number[][]
+  saker: [string, number, number, number][]
   land: Ringar[]
   vag: Ringar[]
   trottoar: Ringar[]
@@ -51,8 +59,8 @@ export interface Punkt {
 
 export const HOJD_VAG = 0
 export const HOJD_TROTTOAR = 0.1
-export const HOJD_VATTEN = -1.7
-export const HOJD_BOTTEN = -7
+/** Så djupt är vattnet */
+export const DJUP = 5.5
 
 export async function laddaKarta(): Promise<Karta> {
   const svar = await fetch('./karta.json')
@@ -130,11 +138,32 @@ export function narmasteGata(gator: Gata[], x: number, z: number, filter: (g: Ga
   return bast
 }
 
+/** Avstånd in till spelområdets kant, negativt utanför. */
+export function tillKant(karta: Karta, x: number, z: number) {
+  const [x0, y0, x1, y1] = karta.ram
+  return Math.min(x - x0, x1 - x, -z - y0, y1 + z)
+}
+
+/** Vattenytans höjd på en plats, eller null på land. */
+export function vattenniva(karta: Karta, x: number, z: number): number | null {
+  for (const v of karta.vatten) if (iPolygon(v.p, x, z)) return v.y !== undefined ? v.y / 100 : forsniva(karta, z)
+  return null
+}
+
+export function forsniva(karta: Karta, z: number) {
+  const f = karta.fors
+  const y = -z
+  if (y >= f[0][0]) return f[0][1] / 100
+  for (let i = 0; i + 1 < f.length; i++)
+    if (y >= f[i + 1][0]) return (f[i + 1][1] + ((f[i][1] - f[i + 1][1]) * (y - f[i + 1][0])) / (f[i][0] - f[i + 1][0])) / 100
+  return f[f.length - 1][1] / 100
+}
+
 /** Närmaste plats att ställa tillbaka bilen på: en gata som inte går över vatten och inte ligger vid kartkanten. */
 export function aterstallningsplats(karta: Karta, x: number, z: number, onskadRiktning = 0): { x: number; z: number; riktning: number } {
-  const grans = karta.halv - 25
-  const kx = Math.max(-grans, Math.min(grans, x))
-  const kz = Math.max(-grans, Math.min(grans, z))
+  const [x0, y0, x1, y1] = karta.ram
+  const kx = Math.max(x0 + 25, Math.min(x1 - 25, x))
+  const kz = Math.max(-y1 + 25, Math.min(-y0 - 25, z))
   let bast = { x: 0, z: 0, riktning: 0 }
   let langst = Infinity
   for (const g of karta.gator) {
@@ -147,8 +176,8 @@ export function aterstallningsplats(karta: Karta, x: number, z: number, onskadRi
         const px = p[i].x + ((p[i + 1].x - p[i].x) * j) / n
         const pz = p[i].z + ((p[i + 1].z - p[i].z) * j) / n
         const d = Math.hypot(px - kx, pz - kz)
-        if (d >= langst || Math.abs(px) > grans || Math.abs(pz) > grans) continue
-        if (karta.vatten.some((v) => iPolygon(v, px, pz))) continue
+        if (d >= langst || tillKant(karta, px, pz) < 25) continue
+        if (vattenniva(karta, px, pz) !== null) continue
         langst = d
         bast = { x: px, z: pz, riktning: Math.atan2(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z) }
       }

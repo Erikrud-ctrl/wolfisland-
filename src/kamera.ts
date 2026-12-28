@@ -6,11 +6,12 @@ export type Lage = 'nara' | 'langt' | 'huv'
 const LAGEN: Lage[] = ['nara', 'langt', 'huv']
 
 export class Foljekamera {
-  readonly kamera = new THREE.PerspectiveCamera(60, 1, 0.15, 2200)
+  readonly kamera = new THREE.PerspectiveCamera(60, 1, 0.15, 3400)
   lage: Lage = 'nara'
   private riktning = 0
   private avstand = 6
   private skak = 0
+  mark: (x: number, z: number) => number = () => 0
   private blick = new THREE.Vector3()
 
   byt() {
@@ -32,9 +33,10 @@ export class Foljekamera {
     const v = riktning + 0.62 + Math.sin(tid * 0.16) * 0.42
     const d = m.langd * (smal ? 1.75 : 1.12)
     this.kamera.fov = 44
-    this.kamera.position.set(pos.x + Math.sin(v) * d, 1.25 + m.hojd * 0.25, pos.z + Math.cos(v) * d)
+    this.kamera.position.set(pos.x + Math.sin(v) * d, 0, pos.z + Math.cos(v) * d)
+    this.kamera.position.y = Math.max(pos.y + 1.05 + m.hojd * 0.2, this.mark(this.kamera.position.x, this.kamera.position.z) + 0.6)
     // Sikta under bilen så att den hamnar ovanför menytexten
-    this.kamera.lookAt(pos.x, smal ? -0.75 : innerHeight < 480 ? -0.35 : 0.15, pos.z)
+    this.kamera.lookAt(pos.x, pos.y + (smal ? -0.75 : innerHeight < 480 ? -0.35 : 0.15), pos.z)
     this.kamera.updateProjectionMatrix()
   }
 
@@ -67,8 +69,8 @@ export class Foljekamera {
     const langt = this.lage === 'langt'
     const onskat = (langt ? m.langd * 1.9 : m.langd * 1.12) + 0.6 + Math.min(1.6, Math.abs(fart) * 0.035)
     const hojd = m.hojd + (langt ? 2.3 : 0.75)
-    const start = new THREE.Vector3(pos.x, Math.max(pos.y, -0.5) + m.hojd + 0.25, pos.z)
-    const slut = new THREE.Vector3(pos.x - Math.sin(this.riktning) * onskat, Math.max(pos.y, -0.4) + hojd, pos.z - Math.cos(this.riktning) * onskat)
+    const start = new THREE.Vector3(pos.x, pos.y + m.hojd + 0.25, pos.z)
+    const slut = new THREE.Vector3(pos.x - Math.sin(this.riktning) * onskat, pos.y + hojd, pos.z - Math.cos(this.riktning) * onskat)
     const d = slut.clone().sub(start)
     const L = d.length()
     d.divideScalar(L)
@@ -77,8 +79,8 @@ export class Foljekamera {
     const fri = traff ? Math.max(1.4, traff.timeOfImpact - 0.35) : L
     this.avstand = fri < this.avstand ? fri : this.avstand + (fri - this.avstand) * Math.min(1, dt * 4)
     k.position.copy(start).addScaledVector(d, Math.min(this.avstand, L)).add(skaka)
-    k.position.y = Math.max(k.position.y, 0.6)
-    this.blick.set(pos.x + Math.sin(this.riktning) * 2.2, Math.max(pos.y, -1) + m.hojd * 0.72, pos.z + Math.cos(this.riktning) * 2.2)
+    k.position.y = Math.max(k.position.y, Math.min(pos.y + 6, this.mark(k.position.x, k.position.z) + 0.5))
+    this.blick.set(pos.x + Math.sin(this.riktning) * 2.2, pos.y + m.hojd * 0.72, pos.z + Math.cos(this.riktning) * 2.2)
     k.lookAt(this.blick)
     k.updateProjectionMatrix()
   }

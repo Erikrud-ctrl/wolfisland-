@@ -4,7 +4,9 @@ Datan hämtas från Overture Maps öppna arkiv, som innehåller OpenStreetMap i
 filformat som går att läsa områdesvis. Bara objekt vars källa är OpenStreetMap
 används. Licens: ODbL, © OpenStreetMaps bidragsgivare.
 
-Kör:  pip install pyarrow shapely && python3 scripts/hamta_karta.py
+Höjderna kommer från Copernicus DEM GLO-30.
+
+Kör:  pip install pyarrow shapely scipy tifffile imagecodecs && python3 scripts/hamta_karta.py
 Hämtade råfiler cachas i mappen .kartcache.
 """
 import json
@@ -16,6 +18,7 @@ import urllib.request
 import zlib
 from pathlib import Path
 
+import numpy as np
 import pyarrow.compute as pc
 import pyarrow.dataset as ds
 import pyarrow.fs as fs
@@ -28,12 +31,20 @@ from shapely.strtree import STRtree
 
 ROT = Path(__file__).resolve().parent.parent
 CACHE = ROT / '.kartcache'
-LON0, LAT0 = 12.28835, 58.28395  # mitten av spelområdet
-HALV = 500  # spelområdet är 1000 x 1000 m
+LON0, LAT0 = 12.28835, 58.28395  # kartans nollpunkt, vid Drottningtorget
+X0, Y0, X1, Y1 = -1000, -1080, 500, 500  # spelområdet i meter från nollpunkten, y norrut
 KULISS = 250  # extra meter utanför, bara som bakgrund
 KX = 111320 * math.cos(math.radians(LAT0))
 KY = 111412
 BUCKET = 'overturemaps-us-west-2'
+HOJDFIL = ('https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_E012_00_DEM/'
+           'Copernicus_DSM_COG_10_N58_00_E012_00_DEM.tif')
+RUTA = 12.5  # terrängens rutnät i meter
+NOLL = 40.0  # höjd över havet som blir 0 i spelet
+KANAL = 38.0  # vattenytan ovanför fallen
+# Vattenytan genom fallen: (y norrut, meter över havet), uppmätt i höjddatan
+FORS = [(70, 34.5), (-90, 33), (-165, 30), (-178, 27), (-205, 26), (-222, 20), (-300, 18.5), (-390, 16.5),
+        (-425, 15.5), (-440, 12.5), (-478, 11.5), (-492, 9.2), (-800, 8.8), (-1000, 8), (-1500, 8)]
 
 TYPER = {
     'water': 'base', 'land': 'base', 'land_use': 'base', 'infrastructure': 'base',
@@ -49,13 +60,15 @@ def senaste_utgava():
 
 def hamta():
     CACHE.mkdir(exist_ok=True)
+    if not (CACHE / 'hojd.tif').exists():
+        urllib.request.urlretrieve(HOJDFIL, CACHE / 'hojd.tif')
     saknas = [t for t in TYPER if not (CACHE / f'{t}.parquet').exists()]
     if not saknas:
         return
     utgava = senaste_utgava()
     s3 = fs.S3FileSystem(anonymous=True, region='us-west-2', proxy_options=os.environ.get('HTTPS_PROXY'))
-    d = HALV + KULISS + 100
-    x0, x1, y0, y1 = LON0 - d / KX, LON0 + d / KX, LAT0 - d / KY, LAT0 + d / KY
+    d = KULISS + 100
+    x0, x1, y0, y1 = LON0 + (X0 - d) / KX, LON0 + (X1 + d) / KX, LAT0 + (Y0 - d) / KY, LAT0 + (Y1 + d) / KY
     f = ((pc.field('bbox', 'xmin') < x1) & (pc.field('bbox', 'xmax') > x0)
          & (pc.field('bbox', 'ymin') < y1) & (pc.field('bbox', 'ymax') > y0))
     for t in saknas:
@@ -159,21 +172,158 @@ def hus(r, centrum):
     return typ, v, r['height'] or round(v * vh + (0.9 if typ in ('stenhus', 'kontor') else 0.3), 2)
 
 
+def niva_fors(y):
+    ys = [p[0] for p in FORS][::-1]
+    return float(np.interp(y, ys, [p[1] for p in FORS][::-1]))
+
+
+def terrang(ram, vatten_lugnt, fors, husyta, skog, vagar, broar):
+    """Räknar fram markhöjden i ett rutnät.
+
+    Höjddatan mäter även tak och trädkronor. Därför anpassas en mjuk yta som
+    följer de låga värdena, är plan tvärs över vägar och går rakt över broar.
+    """
+    import tifffile
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.linalg import spsolve
+
+    bx0, by0, bx1, by1 = ram.bounds
+    nx, ny = round((bx1 - bx0) / RUTA) + 1, round((by1 - by0) / RUTA) + 1
+    bild = tifffile.imread(CACHE / 'hojd.tif')
+    H, W = bild.shape
+    rader = []  # (index, koefficienter, värde, vikt, asymmetrisk)
+
+    def vikter(x, y):
+        fx = min(max((x - bx0) / RUTA, 0), nx - 1.001)
+        fy = min(max((y - by0) / RUTA, 0), ny - 1.001)
+        i, j = int(fx), int(fy)
+        u, v = fx - i, fy - j
+        return [(j * nx + i, (1 - u) * (1 - v)), (j * nx + i + 1, u * (1 - v)), ((j + 1) * nx + i, (1 - u) * v), ((j + 1) * nx + i + 1, u * v)]
+
+    vatten = vatten_lugnt.union(fors)
+    for g in (vatten, husyta, skog):
+        shapely.prepare(g)
+    for r in range(int((59 - LAT0 - by1 / KY) * H), int((59 - LAT0 - by0 / KY) * H) + 1):
+        for c in range(int((LON0 + bx0 / KX - 12) * W), int((LON0 + bx1 / KX - 12) * W) + 1):
+            x = ((c + 0.5) / W + 12 - LON0) * KX
+            y = (59 - (r + 0.5) / H - LAT0) * KY
+            cell = box(x - 12, y - 15, x + 12, y + 15)
+            if cell.intersection(vatten).area > 90:
+                continue
+            tackt = cell.intersection(husyta).area / cell.area
+            vikt = 1.0 if tackt < 0.05 else 0.35 if tackt < 0.25 else 0.08
+            if skog.intersects(cell):
+                vikt *= 0.4
+            rader.append((vikter(x, y), float(bild[r, c]), vikt, True))
+    # Mjukhet i båda riktningarna
+    mjuk = 0.45
+    for j in range(ny):
+        for i in range(nx):
+            k = j * nx + i
+            if 0 < i < nx - 1:
+                rader.append(([(k - 1, 1), (k, -2), (k + 1, 1)], 0, mjuk, False))
+            if 0 < j < ny - 1:
+                rader.append(([(k - nx, 1), (k, -2), (k + nx, 1)], 0, mjuk, False))
+            rader.append(([(k, 1)], 45, 1e-5, False))
+
+    def neg(v, f):
+        return [(i, w * f) for i, w in v]
+
+    for v in vagar:
+        for d in getattr(v['g'], 'geoms', [v['g']]):
+            s = 4.0
+            while s < d.length - 4:
+                a, p, b = d.interpolate(s - 4), d.interpolate(s), d.interpolate(s + 4)
+                L = math.dist((a.x, a.y), (b.x, b.y)) or 1
+                tx, ty = -(b.y - a.y) / L * 6, (b.x - a.x) / L * 6
+                rader.append((vikter(p.x + tx, p.y + ty) + neg(vikter(p.x - tx, p.y - ty), -1), 0, 1.6, False))
+                if s > 10 and s < d.length - 10:
+                    e, f = d.interpolate(s - 10), d.interpolate(s + 10)
+                    rader.append((vikter(e.x, e.y) + neg(vikter(p.x, p.y), -2) + vikter(f.x, f.y), 0, 1.6, False))
+                s += 8
+    for d in broar:
+        n = max(3, int(d.length / 5))
+        a, b = d.coords[0], d.coords[-1]
+        for i in range(1, n):
+            t = i / n
+            p = d.interpolate(t, normalized=True)
+            for o in (-6, 0, 6):
+                L = math.dist(a, b) or 1
+                q = (p.x - (b[1] - a[1]) / L * o, p.y + (b[0] - a[0]) / L * o)
+                rader.append((vikter(*q) + neg(vikter(*a), -(1 - t)) + neg(vikter(*b), -t), 0, 12, False))
+    # Stränderna ska ligga ovanför vattnet
+    strand = []
+    vidbro = unary_union([d.buffer(32) for d in broar])
+    shapely.prepare(vidbro)
+    for del_, lugn in ((vatten_lugnt, True), (fors, False)):
+        for g in getattr(del_.boundary, 'geoms', [del_.boundary]):
+            s = 0
+            while s < g.length:
+                p = g.interpolate(s)
+                if ram.contains(p):
+                    strand.append((vikter(p.x, p.y), (KANAL if lugn else niva_fors(p.y)) + 1.5, 0 if vidbro.contains(p) else 1.2 if lugn else 0))
+                s += 6
+
+    z = np.full(nx * ny, 45.0)
+    for varv in range(14):
+        R, C, V, B = [], [], [], []
+        n = 0
+        for vik, varde, w, asym in rader:
+            if asym and varv:
+                rest = varde - sum(z[i] * q for i, q in vik)
+                # Träd och tak höjer värdet, men inget är högre än tolv meter i snitt över en ruta
+                w = w * (1 if rest < 0.5 else 0.35 if rest < 2 else 0.08 if rest < 11 else 0.8)
+            for i, q in vik:
+                R.append(n), C.append(i), V.append(q * w)
+            B.append(varde * w)
+            n += 1
+        for vik, minst, mjukvikt in strand:
+            nu = sum(z[i] * q for i, q in vik)
+            if varv and mjukvikt and nu > minst + 1.5:
+                # Höga stränder dras ned, annars blir kajen en hög mur
+                for i, q in vik:
+                    R.append(n), C.append(i), V.append(q * mjukvikt)
+                B.append((minst + 1) * mjukvikt)
+                n += 1
+            if varv and nu < minst + 0.05:
+                for i, q in vik:
+                    R.append(n), C.append(i), V.append(q * 3)
+                B.append(minst * 3)
+                n += 1
+        A = coo_matrix((V, (R, C)), shape=(n, nx * ny)).tocsr()
+        ny_z = spsolve((A.T @ A).tocsc(), A.T @ np.array(B))
+        andring = np.abs(ny_z - z).max()
+        z = ny_z
+        if andring < 0.05:
+            break
+    return nx, ny, z.reshape(ny, nx), vikter
+
+
 def bygg():
-    ram = box(-HALV - KULISS, -HALV - KULISS, HALV + KULISS, HALV + KULISS)
-    karna = box(-HALV, -HALV, HALV, HALV)
+    ram = box(X0 - KULISS, Y0 - KULISS, X1 + KULISS, Y1 + KULISS)
+    karna = box(X0, Y0, X1, Y1)
     seg = [r for r in las('segment') if r['g'].intersects(ram)]
     mark = las('land_use')
     land = las('land')
     infra = las('infrastructure')
     byggnader = [r for r in las('building') if r['g'].intersects(ram) and r['g'].area > 6 and not r['is_underground']]
 
-    vatten = unary_union([r['g'] for r in las('water') if 'Polygon' in r['g'].geom_type and r['class'] != 'swimming_pool'])
-    vatten = vatten.difference(unary_union([r['g'] for r in land if r['class'] == 'islet' and 'Polygon' in r['g'].geom_type]))
-    vatten = vatten.intersection(ram).simplify(0.25).buffer(0)
+    vattendrag = [r for r in las('water') if 'Polygon' in r['g'].geom_type and r['class'] != 'swimming_pool' and r['g'].intersects(ram)]
+    holmar = unary_union([r['g'] for r in land if r['class'] == 'islet' and 'Polygon' in r['g'].geom_type])
+
+    def ar_fors(r):
+        # Älvfåran nedanför dammarna: de två älvytor som inte hör till kanalen
+        p = r['g'].intersection(ram).representative_point()
+        return r['class'] == 'river' and p.x < -480 and p.y < 60 and r['g'].area > 5000
+
+    dammar = [r['g'].intersection(ram).simplify(0.25).buffer(0) for r in vattendrag if r['class'] not in ('river', 'canal')]
+    fors = unary_union([r['g'] for r in vattendrag if ar_fors(r)]).difference(holmar).intersection(ram).simplify(0.25).buffer(0)
+    lugnt = unary_union([r['g'] for r in vattendrag if r['class'] in ('river', 'canal') and not ar_fors(r)])
+    lugnt = lugnt.difference(holmar).difference(fors).intersection(ram).simplify(0.25).buffer(0)
+    vatten = unary_union([fors, lugnt, *dammar])
 
     # --- Vägar -----------------------------------------------------------
-    vagar, gang, over = [], [], []
+    vagar, gang, over, broar = [], [], [], []
     for r in seg:
         if r['subtype'] != 'road' or flagga(r, 'is_tunnel'):
             continue
@@ -194,6 +344,9 @@ def bygg():
         # Där en väg går över vatten finns en bro
         bro = g.intersection(vatten.buffer(1.5))
         if g.intersection(vatten).length > 2:
+            for d in getattr(g.intersection(vatten.buffer(22)), 'geoms', [g.intersection(vatten.buffer(22))]):
+                if d.geom_type == 'LineString' and d.intersection(vatten).length > 2:
+                    broar.append(d)
             extra = TROTTOAR if k in MED_TROTTOAR else 0.4
             b = BREDD[k][enkelriktad(r)] if k in BREDD else GANG[k]
             over.append(bro.buffer(b / 2 + extra, cap_style='flat'))
@@ -218,7 +371,12 @@ def bygg():
         + [v['g'].buffer(v['b'] / 2) for v in gang] + [plats]
     ).buffer(1).buffer(-1)
     brygga = plats.intersection(vatten)
+    torgyta = unary_union([r['g'] for r in mark if r['class'] == 'plaza' and 'Polygon' in r['g'].geom_type]
+                          )
     trottoar = trottoar.intersection(framkomligt.union(brygga)).difference(vagyta).simplify(0.06).buffer(0)
+
+    torg = trottoar.intersection(torgyta).buffer(0)
+    trottoar = trottoar.difference(torg).buffer(0)
 
     storhus = unary_union([r['g'] for r in byggnader if r['g'].area > 260])
     gronska = unary_union([
@@ -227,14 +385,15 @@ def bygg():
         and 'Polygon' in r['g'].geom_type
     ])
     gard = storhus.buffer(13).buffer(-9).difference(gronska)
-    gard = gard.intersection(torrt).difference(vagyta).difference(trottoar).simplify(0.1).buffer(0)
-    gras = torrt.difference(unary_union([vagyta, trottoar, gard])).buffer(0)
+    gard = gard.intersection(torrt).difference(vagyta).difference(trottoar).difference(torg).simplify(0.1).buffer(0)
+    gras = torrt.difference(unary_union([vagyta, trottoar, torg, gard])).buffer(0)
     dack = brodack.union(brygga).intersection(vatten.buffer(0.01))
 
     # --- Kanter ----------------------------------------------------------
     inre = ram.buffer(-0.5)
     kantsten = vagyta.boundary.intersection(inre).difference(vatten.buffer(0.3))
-    kaj = vatten.boundary.intersection(inre)
+    kaj = unary_union([lugnt.boundary, *[d.boundary for d in dammar]]).intersection(inre)
+    klippa = fors.boundary.intersection(inre)
     brokant = dack.boundary.intersection(vatten.buffer(-0.15))
     racke = brodack.boundary.intersection(vatten.buffer(-0.15))
 
@@ -285,7 +444,7 @@ def bygg():
     husut = []
     for r in byggnader:
         c = r['g'].centroid
-        centrum = -330 < c.x < 420 and -420 < c.y < 520 and r['g'].distance(Point(60, 130)) < 480 and c.x > -230
+        centrum = r['g'].distance(Point(60, 130)) < 480 and c.x > -230 and c.y > -420
         typ, v, h = hus(r, centrum)
         for p in getattr(r['g'].simplify(0.15), 'geoms', [r['g'].simplify(0.15)]):
             if p.geom_type == 'Polygon' and p.area > 5:
@@ -302,12 +461,11 @@ def bygg():
     shapely.prepare(skog)
     import random
     rnd = random.Random(461)
-    steg = 7.5
-    n = int((HALV + KULISS) * 2 / steg)
-    for i in range(n):
-        for j in range(n):
-            x = -HALV - KULISS + (i + rnd.random()) * steg
-            y = -HALV - KULISS + (j + rnd.random()) * steg
+    steg = 8.5
+    for i in range(int((X1 - X0 + 2 * KULISS) / steg)):
+        for j in range(int((Y1 - Y0 + 2 * KULISS) / steg)):
+            x = X0 - KULISS + (i + rnd.random()) * steg
+            y = Y0 - KULISS + (j + rnd.random()) * steg
             if skog.contains(Point(x, y)):
                 trad.append((x, y))
 
@@ -329,6 +487,41 @@ def bygg():
             s += 32
             sida = -sida
 
+    # --- Terräng -----------------------------------------------------------
+    nx, ny, z, vikter = terrang(ram, unary_union([lugnt, *dammar]), fors, husyta, skog, vagar, broar)
+
+    def hojd(x, y):
+        return sum(z.flat[i] * w for i, w in vikter(x, y))
+
+    vattenut = [dict(p=p, y=round((KANAL - NOLL) * 100)) for p in ytor(lugnt)]
+    vattenut += [dict(p=p) for p in ytor(fors)]
+    for d in dammar:
+        lagst = min(hojd(*q) for g in getattr(d, 'geoms', [d]) for q in g.exterior.coords)
+        vattenut += [dict(p=p, y=round((lagst - 0.5 - NOLL) * 100)) for p in ytor(d)]
+
+    # --- Föremål som finns utritade i OSM --------------------------------------
+    saker = []
+    vid = {'bench': 'bank', 'fountain': 'fontan', 'artwork': 'konst', 'traffic_signals': 'signal', 'bus_stop': 'busstopp'}
+    vagtrad = STRtree([v['g'] for v in vagar])
+    for r in infra:
+        if r['class'] not in vid or not karna.contains(r['g']):
+            continue
+        p = r['g'].centroid
+        i = int(vagtrad.nearest(p))
+        v = vagar[i]
+        s0 = v['g'].project(p)
+        a, b = v['g'].interpolate(max(0, s0 - 1)), v['g'].interpolate(s0 + 1)
+        L = math.dist((a.x, a.y), (b.x, b.y)) or 1
+        dx, dy = (b.x - a.x) / L, (b.y - a.y) / L
+        if r['class'] == 'traffic_signals':
+            # Punkten ligger i körbanan; stolpen ställs på höger sida
+            p = Point(p.x + dy * (v['b'] / 2 + 0.6), p.y - dx * (v['b'] / 2 + 0.6))
+        elif vagyta.buffer(0.3).contains(p):
+            continue
+        if husyta.contains(p) or vatten.contains(p):
+            continue
+        saker.append([vid[r['class']], round(p.x * 100), round(p.y * 100), round(math.atan2(dy, dx), 3)])
+
     gator = [
         dict(k=v['k'], b=v['b'], **({'n': v['namn']} if v['namn'] else {}), p=platta(d.simplify(0.15).coords))
         for v in [*vagar, *[g for g in gang if g['k'] == 'pedestrian']]
@@ -336,9 +529,11 @@ def bygg():
     ]
 
     ut = dict(
-        kalla='© OpenStreetMaps bidragsgivare (ODbL), via Overture Maps Foundation',
-        mitt=[LON0, LAT0], halv=HALV, kuliss=KULISS,
-        vatten=ytor(vatten), land=ytor(torrt), vag=ytor(vagyta), trottoar=ytor(trottoar), gard=ytor(gard), gras=ytor(gras),
+        kalla='© OpenStreetMaps bidragsgivare (ODbL), via Overture Maps Foundation. Höjder: Copernicus DEM GLO-30',
+        mitt=[LON0, LAT0], ram=[X0, Y0, X1, Y1], kuliss=KULISS,
+        terrang=dict(x0=X0 - KULISS, y0=Y0 - KULISS, nx=nx, ny=ny, ruta=RUTA, z=[round((v - NOLL) * 100) for v in z.flat]),
+        fors=[[y, round((h - NOLL) * 100)] for y, h in FORS],
+        vatten=vattenut, torg=ytor(torg), saker=saker, klippa=linjer(klippa), land=ytor(torrt), vag=ytor(vagyta), trottoar=ytor(trottoar), gard=ytor(gard), gras=ytor(gras),
         kantsten=linjer(kantsten), kaj=linjer(kaj), brokant=linjer(brokant), racke=linjer(racke, 1),
         streck=streck, zebra=zebra, hus=husut, gator=gator,
         trad=[platta([t]) for t in trad],

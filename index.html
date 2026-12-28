@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <title>Kör Trollhättan</title>
-    <meta name="claude:search" content="Ett bilspel i 3D för webbläsaren där man kör fritt i en kvadratkilometer av centrala Trollhättan, med gator, hus, broar och vatten från OpenStreetMap. Åtta bilar att välja mellan, följekamera, minikarta, hastighetsmätare och styrning med tangentbord eller pekskärm. Körspel, driving game, open world." />
+    <meta name="claude:search" content="Ett bilspel i 3D för webbläsaren där man kör fritt i centrala Trollhättan, med gator, hus, broar, fallen och kraftverken från OpenStreetMap och riktiga höjdskillnader. Dag, kväll och natt. Nio bilar att välja mellan, följekamera, minikarta, hastighetsmätare och styrning med tangentbord eller pekskärm. Körspel, driving game, open world." />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="theme-color" content="#12161a" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23144a9e'/%3E%3Cpath d='M12 28 15 4h2l3 24z' fill='%23fff'/%3E%3C/svg%3E" />
@@ -44,6 +44,7 @@
         </div>
         <dl id="fakta"></dl>
         <div id="lacker" role="group" aria-label="Färg"></div>
+        <div id="tider" role="group" aria-label="Tid på dygnet"></div>
         <button id="kor" type="button">Kör</button>
         <p id="hjalp"></p>
       </section>
@@ -51,7 +52,15 @@
 
     <div id="laddar"><h1>Kör Trollhättan</h1><p id="laddtext">Laddar kartan …</p></div>
     <div id="vatten"></div>
-    <p id="kalla">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a>, via Overture Maps</p>
+    <p id="kalla">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a>, via Overture Maps. <button id="omkallor" type="button">Alla källor</button></p>
+    <dialog id="kallor">
+      <h2>Källor</h2>
+      <p>Gator, hus, vatten och platser: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-bidragsgivare</a> (ODbL), hämtade via Overture Maps Foundation.</p>
+      <p>Höjder: Copernicus DEM GLO-30. © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.</p>
+      <p>Bilen Konceptet: CarConcept av Eric Chadwick, © Darmstadt Graphics Group, från en modell av Unity Fan, ur glTF Sample Assets (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>). Ändrad: komprimerad och utan logotyper.</p>
+      <p>Hushöjder, fasader och landmärkenas detaljer är delvis uppskattade.</p>
+      <form method="dialog"><button type="submit">Stäng</button></form>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

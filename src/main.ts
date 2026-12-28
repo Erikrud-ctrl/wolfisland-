@@ -1,13 +1,17 @@
 import RAPIER from '@dimforge/rapier3d-compat'
 import '@fontsource-variable/overpass'
 import * as THREE from 'three'
-import { Sky } from 'three/addons/objects/Sky.js'
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { BILAR, LACKER } from './bilar'
 import { byggBil, type Bilvisning } from './bilkaross'
 import { Bilfysik, STEG } from './fysik'
 import { Hud } from './hud'
 import { Foljekamera } from './kamera'
-import { aterstallningsplats, laddaKarta, narmasteGata } from './karta'
+import { aterstallningsplats, laddaKarta, narmasteGata, vattenniva } from './karta'
+import { Ljus, TIDER, type Tid } from './ljus'
 import { Ljud } from './ljud'
 import { Sladdspar } from './spar'
 import './stil.css'
@@ -34,49 +38,41 @@ async function starta() {
   // --- Rendering -----------------------------------------------------------
   const renderare = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('duk'), antialias: true, powerPreference: 'high-performance' })
   renderare.toneMapping = THREE.ACESFilmicToneMapping
-  renderare.toneMappingExposure = 0.36
   renderare.shadowMap.enabled = true
   renderare.shadowMap.type = THREE.PCFShadowMap
   let tathet = Math.min(devicePixelRatio, mobil ? 1.5 : 2)
 
   const scen = new THREE.Scene()
-  const solrikt = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(62), THREE.MathUtils.degToRad(148))
-  const himmel = new Sky()
-  himmel.scale.setScalar(2000)
-  const hu = himmel.material.uniforms
-  hu.rayleigh.value = 1.5
-  hu.mieCoefficient.value = 0.007
-  hu.mieDirectionalG.value = 0.82
-  hu.sunPosition.value.copy(solrikt)
-  const pmrem = new THREE.PMREMGenerator(renderare)
-  const himmelscen = new THREE.Scene()
-  himmelscen.add(himmel)
-  hu.showSunDisc.value = 0 // solskivan ger annars vita och svarta prickar i speglingarna
-  scen.environment = pmrem.fromScene(himmelscen, 0, 1, 3000).texture
-  hu.showSunDisc.value = 1
-  scen.environmentIntensity = 0.6
-  scen.add(himmel)
-  scen.fog = new THREE.FogExp2('#c9d6df', 0.00085)
-
-  const sol = new THREE.DirectionalLight('#ffe2b8', 8.5)
-  sol.castShadow = true
-  sol.shadow.mapSize.setScalar(mobil ? 1536 : 3072)
-  const SK = mobil ? 55 : 85
-  Object.assign(sol.shadow.camera, { left: -SK, right: SK, top: SK, bottom: -SK, near: 10, far: 420 })
-  sol.shadow.bias = -0.0004
-  sol.shadow.normalBias = 0.04
-  scen.add(sol, sol.target)
+  const ljus = new Ljus(scen, renderare, mobil)
+  const klocka = { tid: { value: 0 }, natt: { value: 0 } }
 
   // --- Värld och bil ------------------------------------------------------------
   const fysik = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   fysik.timestep = STEG
   const handelser = new RAPIER.EventQueue(true)
-  const varld = byggVarld(karta, RAPIER, fysik, { mobil })
+  const varld = byggVarld(karta, RAPIER, fysik, { mobil, ...klocka })
   scen.add(varld.grupp)
   const spar = new Sladdspar()
   scen.add(spar.nat)
   const hud = new Hud(karta)
   const kamera = new Foljekamera()
+  kamera.mark = (x, z) => varld.terrang.hojd(x, z)
+  const mark = { hojd: kamera.mark, vatten: (x: number, z: number) => vattenniva(karta, x, z) }
+
+  // Sken runt starka ljus. Hoppas över på mobil, där det kostar för mycket.
+  const komp = new EffectComposer(renderare, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.55, 1.9)
+  komp.addPass(new RenderPass(scen, kamera.kamera))
+  komp.addPass(bloom)
+  komp.addPass(new OutputPass())
+
+  // Halvljus: ett brett sken per sida, på mobil ett gemensamt
+  const halvljus = (mobil ? [0] : [0.6, -0.6]).map((x) => {
+    const l = new THREE.SpotLight('#ffe9c8', 0, 75, 0.6, 0.75, 1.7)
+    l.position.set(x, 0.7, 2.2)
+    l.target.position.set(x * 1.3, -0.35, 16)
+    return l
+  })
   const ljud = new Ljud()
 
   // Startplats på Strandgatan om den finns, annars närmast mitten
@@ -87,6 +83,7 @@ async function starta() {
   let lacknr = Math.min(LACKER.length - 1, Math.max(0, Number(minne('kt-lack') ?? 3) || 0))
   let bil!: Bilfysik
   let visning!: Bilvisning
+  const garage = new Map<string, Bilvisning>()
   let lage: 'meny' | 'kor' = 'meny'
 
   const pos = new THREE.Vector3()
@@ -115,13 +112,39 @@ async function starta() {
 
   const valjBil = (plats: { x: number; z: number; riktning: number }) => {
     bil?.taBort()
-    visning?.slang()
-    bil = new Bilfysik(RAPIER, fysik, BILAR[bilnr], varld.underlag, plats)
-    visning = byggBil(BILAR[bilnr], LACKER[lacknr].farg)
+    visning?.grupp.removeFromParent()
+    bil = new Bilfysik(RAPIER, fysik, BILAR[bilnr], varld.underlag, plats, mark)
+    // Byggda bilar sparas, så att det går snabbt att bläddra tillbaka. Mobiler sparar bara de senaste.
+    const id = BILAR[bilnr].id
+    visning = garage.get(id) ?? byggBil(BILAR[bilnr], LACKER[lacknr].farg, mobil)
+    garage.delete(id)
+    garage.set(id, visning)
+    if (garage.size > (mobil ? 3 : BILAR.length)) {
+      const [aldst, v] = garage.entries().next().value!
+      v.slang()
+      garage.delete(aldst)
+    }
+    visning.lack.color.set(LACKER[lacknr].farg)
     scen.add(visning.grupp)
+    const m = BILAR[bilnr]
+    for (const l of halvljus) {
+      l.position.y = m.framljus.y
+      l.position.z = m.hjulbas / 2 + m.overhang + 0.05
+      visning.grupp.add(l, l.target)
+    }
     synka()
     ritaMeny()
     minne('kt-bil', BILAR[bilnr].id)
+    const v = visning
+    let framme = false
+    if (v.klar) setTimeout(() => !framme && visning === v && ($('biltext').textContent = 'Hämtar 3D-modellen …'), 60)
+    v.klar?.then((ok) => {
+      framme = true
+      if (!ok) garage.delete(m.id)
+      if (visning !== v) return
+      if (ok) ritaMeny()
+      else $('biltext').textContent = 'Bilen kunde inte hämtas. Kontrollera uppkopplingen, eller välj en annan bil.'
+    })
   }
   const stallTillbaka = () => {
     las()
@@ -129,6 +152,26 @@ async function starta() {
     bil.flytta(p)
     spar.bryt()
     synka()
+  }
+
+  // --- Tid på dygnet -------------------------------------------------------------
+  let tidpunkt: Tid = (minne('kt-tid') as Tid) in TIDER ? (minne('kt-tid') as Tid) : 'kvall'
+  const sattTid = (t: Tid) => {
+    tidpunkt = t
+    minne('kt-tid', t)
+    ljus.satt(t)
+    varld.ljussatt(TIDER[t])
+    for (const l of halvljus) l.intensity = TIDER[t].stralkastare * (mobil ? 520 : 300)
+    bloom.strength = TIDER[t].bloom
+    $('tider').querySelectorAll('button').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.t === t)))
+  }
+  for (const t of Object.keys(TIDER) as Tid[]) {
+    const k = document.createElement('button')
+    k.type = 'button'
+    k.dataset.t = t
+    k.textContent = TIDER[t].namn
+    k.onclick = () => sattTid(t)
+    $('tider').append(k)
   }
 
   // --- Meny ------------------------------------------------------------------------
@@ -198,6 +241,7 @@ async function starta() {
     synka()
   }
   $('kor').onclick = kor
+  $('omkallor').onclick = () => $<HTMLDialogElement>('kallor').showModal()
 
   const handla = (h: Handling) => {
     if (h === 'ljud') {
@@ -230,11 +274,14 @@ async function starta() {
   const storlek = () => {
     renderare.setPixelRatio(tathet)
     renderare.setSize(innerWidth, innerHeight, false)
+    komp.setPixelRatio(tathet)
+    komp.setSize(innerWidth, innerHeight)
     kamera.kamera.aspect = innerWidth / innerHeight
     kamera.kamera.updateProjectionMatrix()
   }
   addEventListener('resize', storlek)
   storlek()
+  sattTid(tidpunkt)
   valjBil(startplats)
 
   // --- Spelslinga ----------------------------------------------------------------------
@@ -280,7 +327,7 @@ async function starta() {
         valtTid = 0
         stallTillbaka()
       }
-      if (pos.y < -0.5 && !hud.iVatten(pos.x, pos.z)) stallTillbaka()
+      if (pos.y < mark.hojd(pos.x, pos.z) - 1.4 && mark.vatten(pos.x, pos.z) === null) stallTillbaka()
     }
   }
 
@@ -297,22 +344,18 @@ async function starta() {
       n.rotation.y = h.fram ? bil.styrvinkel : 0
       n.children[0].rotation.x = h.vinkel
     })
-    visning.bromsljus.emissiveIntensity = bil.bromsar ? 2.6 : 0.15
+    visning.ljus(ljus.nu.stralkastare > 0, lage === 'kor' && bil.bromsar, bil.backar)
     if (lage === 'meny') kamera.visaUpp(p, riktning(), tid, bil.modell)
     else {
       kamera.folj(dt, p, q, bil.fart, hast, bil.modell, fysik, RAPIER, bil.kropp)
       hud.uppdatera(bil, p.x, p.z, riktning(), dt)
-      ljud.uppdatera(bil, true)
+      ljud.uppdatera(bil, true, Math.max(0, 1 - Math.hypot(p.x + 560, p.z - 190) / 260))
     }
-    // Skuggan följer bilen i hela steg, så att kanterna inte flimrar
-    const kp = kamera.kamera.position
-    const s = 4
-    const fokus = new THREE.Vector3(0, 0, -1).applyQuaternion(kamera.kamera.quaternion).setY(0).normalize().multiplyScalar(SK * 0.55).add(kp)
-    sol.target.position.set(Math.round(fokus.x / s) * s, 0, Math.round(fokus.z / s) * s)
-    sol.position.copy(sol.target.position).addScaledVector(solrikt, 200)
-    himmel.position.set(kp.x, 0, kp.z)
-    varld.uppdatera(dt)
-    renderare.render(scen, kamera.kamera)
+    klocka.tid.value = tid
+    ljus.folj(kamera.kamera, mark.hojd(p.x, p.z))
+    varld.uppdatera(dt, kamera.kamera.position)
+    if (ljus.nu.bloom > 0 && !mobil) komp.render(dt)
+    else renderare.render(scen, kamera.kamera)
   }
 
   renderare.setAnimationLoop((nu) => {
@@ -343,7 +386,7 @@ async function starta() {
   setTimeout(() => ($('laddar').hidden = true), 600)
 
   // För automatiska tester i webbläsaren
-  if (import.meta.env.DEV) Object.assign(window, { spel: { kamera, karta, renderare, scen, stega, get bil() { return bil }, pos } })
+  if (import.meta.env.DEV) Object.assign(window, { spel: { kamera, karta, renderare, scen, stega, rita, sattTid, mark, get bil() { return bil }, pos } })
 }
 
 starta().catch((fel) => {

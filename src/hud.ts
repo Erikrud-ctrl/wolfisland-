@@ -1,4 +1,4 @@
-import { iPolygon, narmasteGata, type Karta, type Ringar } from './karta'
+import { narmasteGata, type Karta, type Ringar } from './karta'
 import type { Bilfysik } from './fysik'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -6,7 +6,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 export class Hud {
   private bild: HTMLCanvasElement
   private ctx: CanvasRenderingContext2D
-  private skala = 1.6
+  private skala = 1.3
   private gatutid = 0
   private karta: Karta
   private namngivna
@@ -20,12 +20,14 @@ export class Hud {
 
   private ritaKarta() {
     const k = this.karta
-    const m = k.halv + 60
+    const [x0, y0, x1, y1] = k.ram
+    const m = 60
     const c = document.createElement('canvas')
-    c.width = c.height = m * 2 * this.skala
+    c.width = (x1 - x0 + m * 2) * this.skala
+    c.height = (y1 - y0 + m * 2) * this.skala
     const g = c.getContext('2d')!
     g.scale(this.skala, this.skala)
-    g.translate(m, m)
+    g.translate(m - x0, m + y1)
     const fyll = (lista: Ringar[], farg: string) => {
       g.fillStyle = farg
       g.beginPath()
@@ -37,9 +39,10 @@ export class Hud {
       g.fill('evenodd')
     }
     g.fillStyle = '#2b3135'
-    g.fillRect(-m, -m, m * 2, m * 2)
+    g.fillRect(x0 - m, -y1 - m, x1 - x0 + m * 2, y1 - y0 + m * 2)
     fyll(k.gras, '#33422f')
-    fyll(k.vatten, '#2f6f9f')
+    fyll(k.torg, '#6b655c')
+    fyll(k.vatten.map((v) => v.p), '#2f6f9f')
     fyll(k.hus.map((h) => h.p), '#59626a')
     g.lineCap = g.lineJoin = 'round'
     for (const [bredd, farg] of [[3.4, '#14181b'], [0.8, '#e4e6e3']] as const)
@@ -52,7 +55,7 @@ export class Hud {
       }
     g.strokeStyle = '#ff5b3a'
     g.lineWidth = 3
-    g.strokeRect(-k.halv, -k.halv, k.halv * 2, k.halv * 2)
+    g.strokeRect(x0, -y1, x1 - x0, y1 - y0)
     return c
   }
 
@@ -67,15 +70,15 @@ export class Hud {
     // Minikartan: färdriktningen är alltid uppåt
     const g = this.ctx
     const B = g.canvas.width
-    const zoom = 1.25 - Math.min(0.45, Math.abs(b.fart) * 0.012)
-    const m = this.karta.halv + 60
+    const zoom = 2 - Math.min(0.7, Math.abs(b.fart) * 0.019)
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = '#14181b'
     g.fillRect(0, 0, B, B)
     g.translate(B / 2, B * 0.58)
     g.scale(zoom, zoom)
     g.rotate(riktning + Math.PI)
-    g.drawImage(this.bild, (-x - m) * this.skala, (-z - m) * this.skala)
+    g.scale(1 / this.skala, 1 / this.skala)
+    g.drawImage(this.bild, (this.karta.ram[0] - 60 - x) * this.skala, (-this.karta.ram[3] - 60 - z) * this.skala)
     // Norrpil
     g.setTransform(1, 0, 0, 1, B / 2, B / 2)
     g.rotate(riktning + Math.PI)
@@ -111,7 +114,4 @@ export class Hud {
     }
   }
 
-  iVatten(x: number, z: number) {
-    return this.karta.vatten.some((v) => iPolygon(v, x, z))
-  }
 }

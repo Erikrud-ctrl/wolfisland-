@@ -25,3 +25,4 @@ dist-ssr
 
 # Cachad kartdata
 .kartcache
+__pycache__

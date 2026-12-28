@@ -113,3 +113,18 @@ h2 { font-size: 34px; font-weight: 800; line-height: 1.1; }
   #lacker button { width: 40px; height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+#tider { grid-column: 2; display: flex; border-radius: 8px; overflow: hidden; background: var(--glas); justify-self: start; }
+#tider button { background: none; padding: 13px 16px 9px; min-height: 44px; }
+#tider button[aria-pressed='true'] { background: var(--vit); color: var(--svart); }
+#kalla button { background: none; padding: 0; text-decoration: underline; }
+#kallor { max-width: 560px; width: calc(100% - 32px); border: 0; border-radius: 10px; padding: 26px; background: var(--svart); color: var(--vit); font-weight: 450; user-select: text; -webkit-user-select: text; }
+#kallor::backdrop { background: rgba(0, 0, 0, 0.6); }
+#kallor p { margin: 12px 0; }
+#kallor a { color: inherit; }
+#kallor form button { background: var(--vit); color: var(--svart); border-radius: 6px; padding: 12px 20px 8px; min-height: 44px; font-weight: 700; }
+@media (max-width: 520px) {
+  #lacker { grid-column: 1 / -1; grid-row: 3; }
+  #tider { grid-column: 1; grid-row: 4; }
+  #kor { grid-column: 2; grid-row: 4; }
+}

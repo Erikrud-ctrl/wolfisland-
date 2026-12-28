@@ -191,10 +191,13 @@ export function takpannor() {
   return textur(c)
 }
 
-export type Fasadsort = 'puts' | 'tegel' | 'panel' | 'kontor' | 'plat' | 'butik' | 'slat'
+export const FASADER = ['puts', 'tegel', 'panel', 'kontor', 'plat', 'butik', 'slat', 'kraftverk', 'gotik', 'glasvagg'] as const
+export type Fasadsort = (typeof FASADER)[number]
 
 /** Bredd i meter på ett fönsterfack. Texturen innehåller 4 fack x 2 våningar. */
 export const FACK = 3.1
+/** Fackbredd för fasader som avviker */
+export const EGNA_FACK: Partial<Record<Fasadsort, number>> = { kraftverk: 6.2, gotik: 4.6, glasvagg: 4 }
 
 export function fasad(sort: Fasadsort) {
   const B = 1024
@@ -242,6 +245,20 @@ export function fasad(sort: Fasadsort) {
     g.fillRect(0, 0, B, H)
     g.fillStyle = 'rgba(0,0,0,.18)'
     for (let x = 0; x < B; x += 256) g.fillRect(x, 0, 3, H)
+  }
+  if (sort === 'kraftverk' || sort === 'gotik') {
+    // Huggen sten i förband
+    const rh = sort === 'gotik' ? 20 : 32
+    for (let y = 0; y < H; y += rh)
+      for (let x = -60; x < B; ) {
+        const b = 34 + r() * 46
+        const l = 168 + r() * 62
+        g.fillStyle = `rgb(${l},${l * 0.985},${l * 0.96})`
+        g.fillRect(x + 1, y + 1, b - 2, rh - 2)
+        g.fillStyle = 'rgba(0,0,0,.16)'
+        g.fillRect(x + 1, y + rh - 4, b - 2, 3)
+        x += b
+      }
   }
   if (sort === 'puts' || sort === 'slat' || sort === 'kontor') {
     for (let i = 0; i < 40; i++) {
@@ -296,7 +313,41 @@ export function fasad(sort: Fasadsort) {
     for (let f = 0; f < 4; f++) {
       const x = f * 256
       const y = v * 256
-      if (sort === 'puts') glas(x + 78, y + 62, 100, 124, 2, true, '#efece4')
+      if (sort === 'glasvagg') {
+        glas(x + 4, y + 8, 248, 176, 2, false, '#8d9396')
+        g.fillStyle = '#5c666b'
+        g.fillRect(x + 2, y + 194, 252, 56)
+      } else if (sort === 'kraftverk' || sort === 'gotik') {
+        // Högt välvt fönster med spröjs
+        const [vx, vb, topp] = sort === 'gotik' ? [x + 88, 80, 74] : [x + 58, 140, 70]
+        const bage = (m: number) => {
+          const p = new Path2D()
+          const [a, b, t] = [vx - m, vx + vb + m, y + topp]
+          p.moveTo(a, y + 236 + m)
+          p.lineTo(a, t)
+          if (sort === 'gotik') {
+            p.quadraticCurveTo(a + 4, t - 40, (a + b) / 2, t - 58 - m)
+            p.quadraticCurveTo(b - 4, t - 40, b, t)
+          } else p.arc((a + b) / 2, t, (b - a) / 2, Math.PI, 0)
+          p.lineTo(b, y + 236 + m)
+          p.closePath()
+          return p
+        }
+        g.fillStyle = '#efece4'
+        g.fill(bage(9))
+        g.fillStyle = '#26313a'
+        g.fill(bage(0))
+        gr.fillStyle = '#001200'
+        gr.fill(bage(0))
+        g.save()
+        g.clip(bage(0))
+        g.fillStyle = 'rgba(120,150,170,.25)'
+        g.fillRect(vx, y, vb * 0.4, 256)
+        g.fillStyle = '#1b1d1f'
+        for (let i = 1; i < 5; i++) g.fillRect(vx + (vb * i) / 5 - 1.5, y, 3, 256)
+        for (let i = 0; i < 9; i++) g.fillRect(vx, y + 24 + i * 25, vb, 3)
+        g.restore()
+      } else if (sort === 'puts') glas(x + 78, y + 62, 100, 124, 2, true, '#efece4')
       else if (sort === 'tegel') glas(x + 66, y + 66, 124, 112, 2, false, '#f1efe9')
       else if (sort === 'panel') {
         g.fillStyle = '#f2f1ec'
@@ -385,5 +436,70 @@ export function skylt(text: string) {
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.fillText(text, 140, 30)
+  return textur(c)
+}
+
+export function berg() {
+  const s = 512
+  const { c, g } = duk(s, s)
+  g.fillStyle = '#77716a'
+  g.fillRect(0, 0, s, s)
+  flackar(g, s, 90, ['rgba(40,38,36,.34)', 'rgba(170,160,148,.26)', 'rgba(96,104,72,.2)', 'rgba(120,92,76,.18)'], 14, 90, 81)
+  const r = slumpare(83)
+  for (let i = 0; i < 70; i++) {
+    let x = r() * s
+    let y = r() * s
+    g.strokeStyle = r() > 0.4 ? `rgba(22,20,20,${0.25 + r() * 0.4})` : `rgba(214,206,196,${r() * 0.3})`
+    g.lineWidth = 0.7 + r() * 2.4
+    g.beginPath()
+    g.moveTo(x, y)
+    for (let j = 0; j < 7; j++) g.lineTo((x += (r() - 0.5) * 60), (y += 8 + r() * 30))
+    g.stroke()
+  }
+  brus(g, s, s, 34)
+  return textur(c)
+}
+
+/** Stora ljusa plattor med mörka band av gatsten, för torgen. */
+export function torgsten() {
+  const s = 1024
+  const { c, g } = duk(s, s)
+  const r = slumpare(91)
+  g.fillStyle = '#6a655f'
+  g.fillRect(0, 0, s, s)
+  const n = 16
+  const d = s / n
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const rand = i % 8 === 0 || j % 8 === 0
+      if (rand) {
+        for (let a = 0; a < 4; a++)
+          for (let b = 0; b < 4; b++) {
+            const l = 78 + r() * 26
+            g.fillStyle = `rgb(${l},${l - 2},${l - 3})`
+            g.fillRect(i * d + (a * d) / 4 + 1, j * d + (b * d) / 4 + 1, d / 4 - 2, d / 4 - 2)
+          }
+      } else {
+        const l = 150 + r() * 28
+        g.fillStyle = `rgb(${l + 3},${l - 3},${l - 12})`
+        g.fillRect(i * d + 1.5, j * d + 1.5, d - 3, d - 3)
+      }
+    }
+  flackar(g, s, 26, ['rgba(40,38,34,.14)', 'rgba(230,226,215,.1)'], 40, 160, 14)
+  brus(g, s, s, 20)
+  return textur(c)
+}
+
+export function text(rad: string, bredd: number, farg: string, bak: string | null, typsnitt = '800 96px "Overpass Variable", sans-serif') {
+  const { c, g } = duk(bredd, 160)
+  if (bak) {
+    g.fillStyle = bak
+    g.fillRect(0, 0, bredd, 160)
+  }
+  g.fillStyle = farg
+  g.font = typsnitt
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText(rad, bredd / 2, 88, bredd - 40)
   return textur(c)
 }

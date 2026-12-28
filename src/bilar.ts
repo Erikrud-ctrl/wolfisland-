@@ -33,6 +33,8 @@ export interface Bilmodell {
   spoiler?: boolean
   /** Hur mycket hytten smalnar av uppåt */ smalna: number
   svartStotfangare?: boolean
+  /** Kantig åttiotalsform */ retro?: boolean
+  /** Färdig 3D-modell i stället för egen kaross */ fil?: string
 }
 
 const V5 = [3.6, 2.05, 1.38, 1.02, 0.8]
@@ -46,7 +48,7 @@ export const BILAR: Bilmodell[] = [
     kaross: [[0.03, 0.3], [0, 0.42], [0.02, 0.56], [0.1, 0.72], [0.5, 0.79], [1.42, 0.9], [3.6, 0.93], [4.45, 0.9], [4.64, 0.82], [4.67, 0.56], [4.69, 0.42], [4.66, 0.3]],
     hytt: [[1.42, 0.88], [2.0, 1.38], [2.25, 1.42], [2.95, 1.4], [3.35, 1.32], [4.42, 0.88]],
     rutor: [[[1.68, 0.95], [2.08, 1.32], [2.62, 1.35], [2.62, 0.95]], [[2.7, 0.95], [2.7, 1.35], [3.0, 1.33], [3.3, 1.25], [3.78, 1.0], [3.7, 0.95]]],
-    framljus: { y: 0.62, b: 0.42, h: 0.13 }, bakljus: { y: 0.68, b: 0.46, h: 0.16 }, smalna: 0.17, svartStotfangare: true, spoiler: true,
+    framljus: { y: 0.62, b: 0.42, h: 0.13 }, bakljus: { y: 0.68, b: 0.46, h: 0.16 }, smalna: 0.17, svartStotfangare: true, retro: true, spoiler: true,
   },
   {
     id: 'herrgard', namn: 'Herrgårdsvagnen', text: 'Rak lång kombi med bakhjulsdrift. Tung i kurvorna men förutsägbar.',
@@ -55,7 +57,7 @@ export const BILAR: Bilmodell[] = [
     kaross: [[0.03, 0.3], [0, 0.42], [0.02, 0.56], [0.06, 0.8], [0.6, 0.86], [1.5, 0.92], [4.6, 0.93], [4.74, 0.9], [4.75, 0.56], [4.79, 0.42], [4.76, 0.3]],
     hytt: [[1.5, 0.9], [2.12, 1.4], [2.35, 1.45], [4.3, 1.46], [4.52, 1.42], [4.73, 0.9]],
     rutor: [[[1.8, 0.97], [2.2, 1.35], [2.72, 1.38], [2.72, 0.97]], [[2.8, 0.97], [2.8, 1.38], [3.55, 1.38], [3.55, 0.97]], [[3.64, 0.97], [3.64, 1.38], [4.32, 1.37], [4.44, 0.97]]],
-    framljus: { y: 0.68, b: 0.4, h: 0.17 }, bakljus: { y: 0.76, b: 0.16, h: 0.34 }, smalna: 0.13, svartStotfangare: true,
+    framljus: { y: 0.68, b: 0.4, h: 0.17 }, bakljus: { y: 0.76, b: 0.16, h: 0.34 }, smalna: 0.13, svartStotfangare: true, retro: true,
   },
   {
     id: 'sedan', namn: 'Familjesedanen', text: 'Modern mellanklassbil. Neutral, stabil och lättast att börja med.',
@@ -110,6 +112,15 @@ export const BILAR: Bilmodell[] = [
     hytt: [[1.26, 1.13], [1.9, 1.7], [2.15, 1.8], [3.3, 1.82], [3.52, 1.76], [3.66, 1.13]],
     rutor: [[[1.62, 1.23], [2.02, 1.65], [2.52, 1.71], [2.52, 1.23]], [[2.6, 1.23], [2.6, 1.71], [3.3, 1.7], [3.42, 1.23]]],
     framljus: { y: 0.93, b: 0.36, h: 0.18 }, bakljus: { y: 0.98, b: 0.13, h: 0.34 }, smalna: 0.15, flak: true, svartStotfangare: true,
+  },
+  {
+    id: 'koncept', namn: 'Konceptet', text: 'Låg studiebil med mittmotor. Snabbast i garaget och svårast att tygla i väta.',
+    hk: 480, vikt: 1380, nm: 540, drivning: 'bak', vaxlar: V6, slutvaxel: 3.4, varvMax: 7800, grepp: 1.16, tpHojd: 0.42, viktFram: 0.45, cda: 0.6, fjader: 2.2,
+    langd: 4.15, bredd: 2.06, hojd: 1.1, hjulbas: 2.66, overhang: 0.86, hjulradie: 0.365, hjulbredd: 0.2, markfri: 0.12,
+    kaross: [[0.1, 0.2], [0, 0.35], [0.3, 0.6], [1.3, 0.78], [3.9, 0.9], [4.15, 0.6], [4.05, 0.25]],
+    hytt: [[1.2, 0.76], [1.95, 1.05], [2.2, 1.1], [2.6, 1.08], [3.0, 1.0], [3.9, 0.8]],
+    rutor: [[[1.6, 0.8], [2.1, 1.0], [2.7, 1.0], [2.9, 0.8]]],
+    framljus: { y: 0.6, b: 0.3, h: 0.1 }, bakljus: { y: 0.8, b: 0.4, h: 0.08 }, smalna: 0.3, fil: 'konceptbil.glb',
   },
 ]
 
