@@ -63,8 +63,10 @@ function granformer(mobil: boolean) {
   return { nara, bort, stam, bark, gren: material(tex.grangren(), 'gran'), siluett: material(tex.gransiluett(), 'gransiluett') }
 }
 
+export const granform = (mobil: boolean) => delat('gran', () => granformer(mobil))
+
 export function* byggSkog(ruta: Ruta, T: Terrang, grupp: THREE.Group, lada: Lada, mobil: boolean): Bygge<(k: THREE.Vector3) => void> {
-  const F = delat('gran', () => granformer(mobil))
+  const F = granform(mobil)
   const bitar = new Map<string, [number, number][]>()
   ruta.gran.forEach(([cx, cy], i) => {
     if (mobil && i % 2 === 0 && !ruta.kor) return

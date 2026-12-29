@@ -78,10 +78,10 @@ export const reliefAv = (t: THREE.Texture, styrka: number, s = 1024) => relief(t
 
 const laddare = typeof document === 'undefined' ? null : new THREE.TextureLoader()
 /** Fotograferade ytor i mappen bild. Källorna står i README. */
-export function foto(namn: string) {
+export function foto(namn: string, farg = true) {
   const t = laddare!.load(`bild/${namn}`)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.colorSpace = THREE.SRGBColorSpace
+  if (farg) t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 8
   return t
 }

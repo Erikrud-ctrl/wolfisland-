@@ -71,11 +71,11 @@ Vägen, vilka rutor som går att köra i och vattennivåerna ställs in överst 
 
 ## Utseende
 
-Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthlm. Kod, modeller och logotyp är egna. Texturerna är egna utom tre foton i `public/bild`, se nedan. Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk, båda under SIL Open Font License 1.1.
+Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthlm. Kod, modeller och logotyp är egna. Texturerna är egna utom fotona i `public/bild`, se nedan. Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk, båda under SIL Open Font License 1.1.
 
 ## Foton
 
-`lov.webp` och `gras.jpg` kommer från [ez-tree](https://github.com/dgreenheck/ez-tree), © 2024 Daniel Greenheck, MIT-licens (texten finns i `public/bild/LICENS-ez-tree.txt`). `bark.jpg` är [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) från Poly Haven, CC0. Alla är nedskalade.
+`lov.webp` och `gras.jpg` kommer från [ez-tree](https://github.com/dgreenheck/ez-tree), © 2024 Daniel Greenheck, MIT-licens (texten finns i `public/bild/LICENS-ez-tree.txt`). `bark.jpg` är [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) från Poly Haven, CC0. Även `asfalt` (Asphalt 04), `plattor` (Concrete Pavement), `grus` (Rocky Trail), `skogsmark` (Forest Leaves 02) och `berg` (Mossy Rock) med tillhörande relief kommer från [Poly Haven](https://polyhaven.com), CC0. Alla är nedskalade och färgjusterade.
 
 ## Kartdata
 

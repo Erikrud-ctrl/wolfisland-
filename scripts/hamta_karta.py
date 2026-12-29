@@ -234,7 +234,7 @@ def delad_ordning(j, i):
     return np.concatenate(ut)
 
 
-def terrang(rutor, dem, vatten, vatten_nivaer, fors, husyta, skog, vagar, broar):
+def terrang(rutor, dem, vatten, vatten_nivaer, fors, husyta, skog, vagar, broar, planer):
     """Räknar fram markhöjden i ett rutnät.
 
     Höjddatan mäter även tak och trädkronor. Därför anpassas en mjuk yta som
@@ -323,6 +323,13 @@ def terrang(rutor, dem, vatten, vatten_nivaer, fors, husyta, skog, vagar, broar)
             if len(s):
                 e, p, f = [shapely.get_coordinates(shapely.line_interpolate_point(d, s + o)) for o in (-10, 0, 10)]
                 lagg([vikter(*e.T), ganger(vikter(*p.T), np.full(len(s), -2.0)), vikter(*f.T)], 0, 1.6)
+    # Fotbollsplaner är plana, med lite marginal runt om för läktare och strålkastare
+    gx, gy = np.meshgrid(bx0 + np.arange(nx) * RUTA, by0 + np.arange(ny) * RUTA)
+    for g in planer:
+        inne = shapely.contains_xy(g.buffer(17), gx, gy) & (nr >= 0)
+        for a, b in ((nr[:, :-1][inne[:, :-1] & inne[:, 1:]], nr[:, 1:][inne[:, :-1] & inne[:, 1:]]), (nr[:-1][inne[:-1] & inne[1:]], nr[1:][inne[:-1] & inne[1:]])):
+            if len(a):
+                lagg([(np.stack([a, b], 1), np.tile([1.0, -1.0], (len(a), 1)))], 0, 40)
     for d in broar:
         n = max(3, int(d.length / 5))
         a, b = d.coords[0], d.coords[-1]
@@ -662,7 +669,8 @@ def bygg():
     skog = unary_union([osmskog, tackt('forest').difference(aker).buffer(-4).buffer(4)]).difference(plana)
     skog = skog.simplify(0.8).buffer(0)
     aker = aker.intersection(landet).difference(unary_union([skog, plana, husyta.buffer(12), belagt.buffer(1.5), vatten])).simplify(0.8).buffer(-1.5).buffer(1.5)
-    skogsmark = skog.intersection(landet).difference(unary_union([belagt, vatten, husyta.buffer(6)])).simplify(0.4).buffer(0)
+    # Bland villorna står träden i gräs
+    skogsmark = unary_union([skog.difference(tatort), osmskog.simplify(0.8).buffer(0)]).intersection(landet).difference(unary_union([belagt, vatten, husyta.buffer(6)])).simplify(0.4).buffer(0)
     aker = aker.difference(unary_union([belagt, skogsmark])).buffer(0)
     planyta = unary_union([r['g'] for r in planer if r['taggar'].get('sport') == 'soccer' and r['g'].area > 2500]).intersection(landet).difference(unary_union([belagt, skogsmark, aker]))
     gras = torrt.difference(unary_union([belagt, skogsmark, aker, planyta])).buffer(0)
@@ -813,7 +821,7 @@ def bygg():
 
     # --- Terräng -----------------------------------------------------------
     nivaer = [(laga, KANAL), (hoga, VANERN)]
-    bx, by, z = terrang(rutor, dem, vatten, nivaer, fors, husyta, skog, [*vagar, *spar], broar)
+    bx, by, z = terrang(rutor, dem, vatten, nivaer, fors, husyta, skog, [*vagar, *spar], broar, [r['g'] for r in planer if r['taggar'].get('sport') == 'soccer' and r['g'].area > 2500 and landet.contains(r['g'].centroid)])
 
     def hojd(x, y):
         fx, fy = (x - bx) / RUTA, (y - by) / RUTA

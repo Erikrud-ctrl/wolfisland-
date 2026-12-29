@@ -19,8 +19,7 @@ export function byggFjarran(karta: Karta, f: Fjarran) {
   const mask = new Uint8Array(nx * ny)
   const maskbild = new THREE.DataTexture(mask, nx, ny, THREE.RedFormat)
   maskbild.unpackAlignment = 1
-  // Mjuk övergång: landskapet går fyrtio meter in under en byggd ruta som saknar granne
-  maskbild.minFilter = maskbild.magFilter = THREE.LinearFilter
+  maskbild.minFilter = maskbild.magFilter = THREE.NearestFilter
   maskbild.needsUpdate = true
   const ram = new THREE.Vector4(x0 + i0 * sida, y0 + j0 * sida, nx * sida, ny * sida)
 
@@ -36,7 +35,9 @@ export function byggFjarran(karta: Karta, f: Fjarran) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vF; uniform sampler2D fmask; uniform vec4 fram;\nfloat fh(vec2 p){ return fract(sin(dot(mod(p, 97.0), vec2(12.9898, 78.233))) * 43758.5453); }\nfloat fb(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(fh(i), fh(i+vec2(1,0)), f.x), mix(fh(i+vec2(0,1)), fh(i+vec2(1,1)), f.x), f.y); }')
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         vec2 fuv = (vec2(vF.x, -vF.z) - fram.xy) / fram.zw;
-        if (fuv.x > 0.0 && fuv.y > 0.0 && fuv.x < 1.0 && fuv.y < 1.0 && texture2D(fmask, fuv).r > 0.58) discard;`)
+        vec2 fk = 40.0 / fram.zw;
+        // Landskapet går fyrtio meter in under en byggd ruta som saknar granne, så att det aldrig blir ett hål
+        if (fuv.x > 0.0 && fuv.y > 0.0 && fuv.x < 1.0 && fuv.y < 1.0 && min(min(texture2D(fmask, fuv + fk).r, texture2D(fmask, fuv - fk).r), min(texture2D(fmask, fuv + vec2(fk.x, -fk.y)).r, texture2D(fmask, fuv + vec2(-fk.x, fk.y)).r)) > 0.5) discard;`)
       // Dungar och trädkronor syns som ljusare och mörkare fläckar; branta sidor är berg
       .replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb *= 0.62 + 0.42 * fb(vF.xz * 0.09) + 0.34 * fb(vF.xz * 0.021);

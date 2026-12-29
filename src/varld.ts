@@ -9,7 +9,7 @@ import { byggLandmarken, egenFasad } from './landmarken'
 import { byggLandsbygd } from './landsbygd'
 import { Lampkarta, lampljus, medLampljus, type Ljussattning } from './ljus'
 import { byggFina, byggRekvisita, finaBilar, uppdateraFina } from './rekvisita'
-import { byggSkog } from './skog'
+import { byggSkog, granform } from './skog'
 import { Terrang } from './terrang'
 import * as tex from './texturer'
 
@@ -158,6 +158,24 @@ const lampmarkniva = { value: 0 }
 const gloder = new THREE.MeshBasicMaterial({ color: '#ffd9a0' })
 gloder.userData.delad = true
 
+type Bild = 'aker' | 'stangsel'
+const bild = (namn: Bild) => delat(`bild ${namn}`, tex[namn])
+type Foto = 'asfalt' | 'plattor' | 'grus' | 'skogsmark' | 'berg'
+/** Fotograferad yta med relief. Mobilen klarar sig utan reliefen. */
+const fotoyta = (namn: Foto, farg: string, roughness: number, relief: number, mobil: boolean, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({
+    map: delat(`foto ${namn}`, () => tex.foto(`${namn}.webp`)),
+    normalMap: mobil ? null : delat(`relief ${namn}`, () => tex.foto(`${namn}_relief.webp`, false)),
+    normalScale: new THREE.Vector2(relief, relief), color: farg, roughness, ...extra,
+  })
+
+/** Gör i ordning det som bara behövs på landet redan under laddningen, så att bilden inte hackar när man lämnar stan */
+function forbered(renderare: THREE.WebGLRenderer, mobil: boolean) {
+  for (const n of ['aker', 'stangsel'] as const) renderare.initTexture(bild(n))
+  const g = granform(mobil)
+  for (const m of [g.gren, g.siluett]) renderare.initTexture(m.map!)
+}
+
 /** Bygger en ruta i små steg, så att bilden inte hackar när bilen kör in i nya områden. */
 function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIER.World, underlag: Map<number, Underlag>, miljo: Miljo): Bygge<Byggd> {
   const grupp = new THREE.Group()
@@ -231,25 +249,25 @@ function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIE
   }
   /** Marktextur med relief. Mobilen klarar sig utan. */
   const yta = (map: THREE.Texture, roughness: number, hojd: number) => new THREE.MeshStandardMaterial({ map, roughness, normalMap: miljo.mobil ? null : tex.reliefAv(map, hojd) })
-  const asfalt = delat('asfalt', () => variera(yta(tex.asfalt(), 0.86, 2.6), 0.35, vata))
-  const plattor = delat('plattor', () => variera(Object.assign(yta(tex.plattor(), 0.9, 2.2), { color: new THREE.Color('#d2ccc4') }), 0.3, vata))
+  const asfalt = delat('asfalt', () => variera(fotoyta('asfalt', '#8f8d8c', 0.88, 0.7, miljo.mobil), 0.5, vata))
+  const plattor = delat('plattor', () => variera(fotoyta('plattor', '#e4e0da', 0.92, 0.8, miljo.mobil), 0.3, vata))
   const sten = delat('sten', () => variera(yta(tex.gatsten(), 0.9, 2.6), 0.4, vata))
   const torgsten = delat('torgsten', () => variera(yta(tex.torgsten(), 0.85, 2.2), 0.25, vata))
   const gras = delat('gras', () => variera(new THREE.MeshStandardMaterial({ map: tex.foto('gras.jpg'), color: '#e6e0b4', roughness: 1 }), 0.6, undefined, true))
   const betong = delat('betong', () => new THREE.MeshStandardMaterial({ map: tex.betong(), roughness: 0.92 }))
-  yield* markyta(ruta.vag, HOJD_VAG, asfalt, 11, 'asfalt')
-  yield* markyta(ruta.trottoar, HOJD_TROTTOAR, plattor, 5, 'sten')
+  yield* markyta(ruta.vag, HOJD_VAG, asfalt, 4.6, 'asfalt')
+  yield* markyta(ruta.trottoar, HOJD_TROTTOAR, plattor, 2.8, 'sten')
   yield* markyta(ruta.torg, HOJD_TROTTOAR, torgsten, 9.6, 'sten')
   yield* markyta(ruta.gard, HOJD_TROTTOAR, sten, 3.4, 'sten')
   yield* markyta(ruta.gras, HOJD_TROTTOAR, gras, 6, 'gras')
-  if (ruta.aker.length) yield* markyta(ruta.aker, HOJD_TROTTOAR, delat('aker', () => variera(new THREE.MeshStandardMaterial({ map: tex.aker(), roughness: 1 }), 0.4)), 9, 'gras')
-  if (ruta.skogsmark.length) yield* markyta(ruta.skogsmark, HOJD_TROTTOAR, delat('skogsmark', () => variera(new THREE.MeshStandardMaterial({ map: tex.foto('gras.jpg'), color: '#8d8060', roughness: 1 }), 0.7, undefined, true)), 7, 'gras')
+  if (ruta.aker.length) yield* markyta(ruta.aker, HOJD_TROTTOAR, delat('aker', () => variera(new THREE.MeshStandardMaterial({ map: bild('aker'), roughness: 1 }), 0.4)), 9, 'gras')
+  if (ruta.skogsmark.length) yield* markyta(ruta.skogsmark, HOJD_TROTTOAR, delat('skogsmark', () => variera(fotoyta('skogsmark', '#a29c84', 1, 1, miljo.mobil), 0.5)), 4, 'gras')
   if (ruta.planyta.length) yield* markyta(ruta.planyta, HOJD_TROTTOAR, delat('planyta', () => variera(new THREE.MeshStandardMaterial({ map: tex.foto('gras.jpg'), color: '#b9e08a', roughness: 1 }), 0.25)), 5, 'gras')
-  const grus = delat('grus', () => variera(new THREE.MeshStandardMaterial({ map: tex.grus(), roughness: 1 }), 0.4, vata))
+  const grus = delat('grus', () => variera(fotoyta('grus', '#cfc8bd', 1, 1, miljo.mobil), 0.4, vata))
   yield* markyta(ruta.grus, HOJD_TROTTOAR * 0.4, grus, 4, 'grus')
-  yield* markyta(ruta.banvall, HOJD_TROTTOAR, delat('ballast', () => variera(new THREE.MeshStandardMaterial({ map: tex.grus(), color: '#8f8780', roughness: 1 }), 0.3, vata)), 2.2, 'grus')
+  yield* markyta(ruta.banvall, HOJD_TROTTOAR, delat('ballast', () => variera(fotoyta('grus', '#938b86', 1, 1, miljo.mobil), 0.3, vata)), 2.2, 'grus')
   // Ett lager strax under täcker hårfina springor mellan ytorna
-  yield* markyta(ruta.land, HOJD_VAG - 0.04, asfalt, 11, 'asfalt')
+  yield* markyta(ruta.land, HOJD_VAG - 0.04, asfalt, 4.6, 'asfalt')
 
   // --- Kanter: kantsten, kajer och brosidor --------------------------------
   const kant = new Byggare()
@@ -281,11 +299,11 @@ function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIE
   // Kajsten i staden, jordstrand på landet
   const strand = new Byggare()
   kanter(stad ? kant : strand, ruta.kaj, (x, z) => Math.min(-2, T.hojd(x, z) - 1) - DJUP, HOJD_TROTTOAR)
-  if (strand.index.length) visa(strand.geometri(), delat('strand', () => new THREE.MeshStandardMaterial({ map: tex.berg(), color: '#a89a80', roughness: 1, side: THREE.DoubleSide })))
+  if (strand.index.length) visa(strand.geometri(), delat('strand', () => fotoyta('berg', '#a89a80', 1, 1, miljo.mobil, { side: THREE.DoubleSide })))
   kanter(kant, ruta.brokant, markunder(-0.95), HOJD_TROTTOAR + 0.02)
   const klippa = new Byggare()
   kanter(klippa, ruta.klippa, (_, z) => forsniva(karta, z) - DJUP, HOJD_TROTTOAR, 5)
-  if (klippa.index.length) visa(klippa.geometri(), delat('klippa', () => new THREE.MeshStandardMaterial({ map: tex.berg(), roughness: 0.95, side: THREE.DoubleSide })))
+  if (klippa.index.length) visa(klippa.geometri(), delat('klippa', () => fotoyta('berg', '#ffffff', 0.95, 1, miljo.mobil, { side: THREE.DoubleSide })))
   const kantmaterial = delat('kant', () => medLampljus(new THREE.MeshStandardMaterial({ map: betong.map, color: '#efe3d0', roughness: 0.85, side: THREE.DoubleSide })))
   if (kant.index.length) visa(kant.geometri(), kantmaterial)
   // Vägkanten på landet: asfaltens sida ned mot grus och gräs
@@ -470,7 +488,7 @@ function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIE
     const [mx, mz] = [ax + (dx * L) / 2, az + (dz * L) / 2]
     lada(mx, T.hojd(mx, mz), mz, dx ? L / 2 : 0.2, 90, dz ? L / 2 : 0.2, 0, 0.1)
   }
-  if (stangsel.index.length) visa(stangsel.geometri(), delat('stangsel', () => medLampljus(new THREE.MeshStandardMaterial({ map: tex.stangsel(), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8 }))))
+  if (stangsel.index.length) visa(stangsel.geometri(), delat('stangsel', () => medLampljus(new THREE.MeshStandardMaterial({ map: bild('stangsel'), alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8 }))))
   if (delar.length) visa(mergeGeometries(delar), delat('racke', () => new THREE.MeshStandardMaterial({ color: '#8c9294', roughness: 0.45, metalness: 0.75 })), true)
   yield
 
@@ -540,6 +558,7 @@ export function byggVarld(karta: Karta, fjarr: Fjarran, R: Rapier, varld: RAPIER
   const fjarran = byggFjarran(karta, fjarr)
   grupp.add(fjarran.grupp, finaBilar)
   if (!miljo.mobil) setTimeout(byggFina, 600)
+  forbered(renderare, miljo.mobil)
   const lampkarta = new Lampkarta(renderare, miljo.mobil)
   const [LADDA, SLAPP] = miljo.mobil ? [330, 520] : [560, 800]
   const byggda = new Map<string, Byggd>()
@@ -1138,6 +1157,7 @@ function tradformer(mobil: boolean) {
   // Behåll normalerna utåt även på skivornas baksidor, annars får kronan ljusa kanter
   lovmaterial.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor = vec3(0.01); material.specularF90 = 0.1;')
   }
   medLampljus(lovmaterial)
   const bark = tex.foto('bark.jpg')
