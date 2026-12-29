@@ -1,17 +1,18 @@
 import type RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
-import { DJUP, forsniva, iPolygon, triangulera, type Karta } from './karta'
+import { delat } from './delat'
+import { DJUP, forsniva, iPolygon, triangulera, type Karta, type Ruta } from './karta'
 import { dela, type Terrang } from './terrang'
 import { berg } from './texturer'
 
 /** Fallen: vattenytan följer den uppmätta nivån genom ravinen, med skum där den lutar. */
-export function byggFors(karta: Karta, T: Terrang, R: typeof RAPIER, varld: RAPIER.World, fast: RAPIER.RigidBody, grupp: THREE.Group, miljo: { tid: { value: number }; natt: { value: number } }) {
+export function byggFors(ruta: Ruta, karta: Karta, T: Terrang, R: typeof RAPIER, varld: RAPIER.World, fast: RAPIER.RigidBody, grupp: THREE.Group, miljo: { tid: { value: number }; natt: { value: number } }) {
   const pos: number[] = []
   const skum: number[] = []
   const index: number[] = []
-  const brytlinjer = karta.fors.map(([y]) => -y).sort((a, b) => a - b)
+  const brytlinjer = karta.index.fors.map(([y]) => -y).sort((a, b) => a - b)
   const lutning = (z: number) => (forsniva(karta, z - 4) - forsniva(karta, z + 4)) / 8
-  for (const v of karta.vatten) {
+  for (const v of ruta.vatten) {
     if (v.y !== undefined) continue
     const platt = triangulera([v.p], 0)
     for (let i = 0; i < platt.index.length; i += 3) {
@@ -63,13 +64,16 @@ export function byggFors(karta: Karta, T: Terrang, R: typeof RAPIER, varld: RAPI
         vec2 gr = vec2(br(vP.xz * 1.4 + vec2(0.0, -fl * 0.5)) - 0.5, br(vP.xz * 1.4 + vec2(9.0, -fl * 0.5)) - 0.5) * 0.35;
         normal = normalize(normal + (viewMatrix * vec4(gr.x, 0.0, gr.y, 0.0)).xyz);`)
   }
-  const nat = new THREE.Mesh(g, m)
+  m.customProgramCacheKey = () => 'fors'
+  const nat = new THREE.Mesh(g, delat('fors', () => m))
   nat.receiveShadow = true
   grupp.add(nat)
-  varld.createCollider(R.ColliderDesc.trimesh(new Float32Array(pos.map((p, i) => (i % 3 === 1 ? p - DJUP : p))), new Uint32Array(index)), fast)
+  if (ruta.kor) varld.createCollider(R.ColliderDesc.trimesh(new Float32Array(pos.map((p, i) => (i % 3 === 1 ? p - DJUP : p))), new Uint32Array(index)), fast)
 
   // Stenblock i forsen, tätast där det är brant
-  let fro = 71
+  const SIDA = karta.index.sida
+  const [VAST, NORR] = karta.lage(ruta.i, ruta.j)
+  let fro = 71 + ruta.i * 7 + ruta.j * 31 + 40
   const rnd = () => (fro = (fro * 16807) % 2147483647) / 2147483647
   const sten = new THREE.IcosahedronGeometry(1, 1)
   const sp = sten.getAttribute('position')
@@ -80,15 +84,15 @@ export function byggFors(karta: Karta, T: Terrang, R: typeof RAPIER, varld: RAPI
   }
   sten.computeVertexNormals()
   const platser: THREE.Matrix4[] = []
-  const ytor = karta.vatten.filter((v) => v.y === undefined)
-  for (let i = 0; i < 9000 && platser.length < 420; i++) {
-    const x = -760 + rnd() * 270
-    const z = -60 + rnd() * 560
+  const ytor = ruta.vatten.filter((v) => v.y === undefined)
+  for (let i = 0; i < 9000 && platser.length < 300; i++) {
+    const x = VAST + rnd() * SIDA
+    const z = NORR + rnd() * SIDA
     if (rnd() > lutning(z) * 7 + 0.03 || !ytor.some((v) => iPolygon(v.p, x, z))) continue
     const s = 0.5 + rnd() ** 3 * 2.6
     platser.push(new THREE.Matrix4().compose(new THREE.Vector3(x, forsniva(karta, z) - s * 0.25, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.6, rnd() * 6.3, rnd() * 0.6)), new THREE.Vector3(s * (0.8 + rnd() * 0.7), s, s)))
   }
-  const block = new THREE.InstancedMesh(sten, new THREE.MeshStandardMaterial({ map: berg(), color: '#8f8a84', roughness: 0.7 }), platser.length)
+  const block = new THREE.InstancedMesh(sten, delat('forssten', () => new THREE.MeshStandardMaterial({ map: berg(), color: '#8f8a84', roughness: 0.7 })), platser.length)
   platser.forEach((p, i) => block.setMatrixAt(i, p))
   block.castShadow = block.receiveShadow = true
   block.computeBoundingSphere()
@@ -98,8 +102,8 @@ export function byggFors(karta: Karta, T: Terrang, R: typeof RAPIER, varld: RAPI
   const dpos: number[] = []
   const dfas: number[] = []
   for (let i = 0; i < 6000 && dfas.length < 130; i++) {
-    const x = -760 + rnd() * 270
-    const z = -60 + rnd() * 560
+    const x = VAST + rnd() * SIDA
+    const z = NORR + rnd() * SIDA
     if (lutning(z - 5) < 0.12 || !ytor.some((v) => iPolygon(v.p, x, z))) continue
     dpos.push(x, forsniva(karta, z) + 0.5, z)
     dfas.push(rnd())

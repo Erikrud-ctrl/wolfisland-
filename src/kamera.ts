@@ -2,16 +2,14 @@ import type RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import type { Bilmodell } from './bilar'
 
-/** Startsidans kameraplats och vad den ser på, i meter från kartans mitt */
-const VYPLATS = [-168, -168]
-const VYMAL = [-134, -224]
-
 export type Lage = 'nara' | 'langt' | 'huv'
 const LAGEN: Lage[] = ['langt', 'nara', 'huv']
 
 export class Foljekamera {
-  readonly kamera = new THREE.PerspectiveCamera(60, 1, 0.15, 3400)
+  readonly kamera = new THREE.PerspectiveCamera(60, 1, 0.15, 14000)
   lage: Lage = 'langt'
+  /** Startsidans kameraplats och vad den ser på, i meter från kartans mitt */
+  vyplats: [number, number, number, number] = [-168, -168, -134, -224]
   private riktning = 0
   private avstand = 6
   private skak = 0
@@ -49,10 +47,10 @@ export class Foljekamera {
   vy(tid: number) {
     const k = this.kamera
     k.fov = 46
-    const [x, z] = VYPLATS
+    const [x, z, mx, mz] = this.vyplats
     const s = Math.sin(tid * 0.05) * 1.6
     k.position.set(x + s, this.mark(x + s, z) + 3.4, z)
-    k.lookAt(VYMAL[0] + s * 0.4, this.mark(VYMAL[0], VYMAL[1]) + 5.5, VYMAL[1])
+    k.lookAt(mx + s * 0.4, this.mark(mx, mz) + 5.5, mz)
     k.updateProjectionMatrix()
   }
 

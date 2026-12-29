@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { HOJD_TROTTOAR, narmasteGata, punkter, vattenniva, type Hus, type Karta } from './karta'
+import { delat } from './delat'
+import { HOJD_TROTTOAR, narmasteGata, punkter, vattenniva, type Hus, type Karta, type Ruta } from './karta'
 import { medLampljus } from './ljus'
 import type { Terrang } from './terrang'
 import { berg, text, type Fasadsort } from './texturer'
@@ -30,13 +31,13 @@ export function egenFasad(h: Hus): Egen | undefined {
   return h.n ? EGNA[h.n] : undefined
 }
 
-export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, miljo: { tid: { value: number }; natt: { value: number } }) {
-  const sten = medLampljus(new THREE.MeshStandardMaterial({ map: berg(), color: '#b9b5ac', roughness: 0.95 }))
-  const stal = medLampljus(new THREE.MeshStandardMaterial({ color: '#3f6675', roughness: 0.5, metalness: 0.4 }))
-  const betong = medLampljus(new THREE.MeshStandardMaterial({ color: '#8f8c86', roughness: 0.95 }))
-  const plat = medLampljus(new THREE.MeshStandardMaterial({ color: '#43504a', roughness: 0.6, metalness: 0.3 }))
-  const brons = medLampljus(new THREE.MeshStandardMaterial({ color: '#5a4a35', roughness: 0.42, metalness: 0.75 }))
-  const tra = medLampljus(new THREE.MeshStandardMaterial({ color: '#7c5535', roughness: 0.8 }))
+export function byggLandmarken(ruta: Ruta, karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, miljo: { tid: { value: number }; natt: { value: number } }) {
+  const sten = delat('lm sten', () => medLampljus(new THREE.MeshStandardMaterial({ map: berg(), color: '#b9b5ac', roughness: 0.95 })))
+  const stal = delat('lm stal', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#3f6675', roughness: 0.5, metalness: 0.4 })))
+  const betong = delat('lm betong', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#8f8c86', roughness: 0.95 })))
+  const plat = delat('lm plat', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#43504a', roughness: 0.6, metalness: 0.3 })))
+  const brons = delat('lm brons', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#5a4a35', roughness: 0.42, metalness: 0.75 })))
+  const tra = delat('lm tra', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#7c5535', roughness: 0.8 })))
   const visa = (g: THREE.BufferGeometry | THREE.BufferGeometry[], m: THREE.Material) => {
     const lista = (Array.isArray(g) ? g : [g]).map((q) => (q.index ? q.toNonIndexed() : q))
     if (!lista.length) return
@@ -48,7 +49,7 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
 
   // --- Skyltar ------------------------------------------------------------------
   const entre = { glas: [] as THREE.BufferGeometry[], ram: [] as THREE.BufferGeometry[], tak: [] as THREE.BufferGeometry[], ljus: [] as THREE.BufferGeometry[] }
-  for (const h of karta.hus) {
+  for (const h of ruta.hus) {
     const e = egenFasad(h)
     if (!e?.skylt) continue
     const p = punkter(h.p[0])
@@ -59,7 +60,7 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
         const L = Math.hypot(b.x - a.x, b.z - a.z)
         const n = { x: -(b.z - a.z) / (L || 1), z: (b.x - a.x) / (L || 1) }
         const m = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }
-        const g = narmasteGata(karta.gator, m.x + n.x * 9, m.z + n.z * 9)
+        const g = narmasteGata(ruta.gator, m.x + n.x * 9, m.z + n.z * 9)
         return { L, n, m, d: g ? g.avstand : 99 }
       })
       .filter((k) => k.L > 13)
@@ -99,7 +100,7 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
   visa(entre.ljus, takljus)
 
   // --- Trollhättans kyrka: 40 meter högt torn, småtorn och strävpelare ---------------
-  const kyrka = karta.hus.find((h) => h.n === 'Trollhättans kyrka')
+  const kyrka = ruta.hus.find((h) => h.n === 'Trollhättans kyrka')
   if (kyrka) {
     const p = punkter(kyrka.p[0])
     const r = minstaRektangel(p)
@@ -141,8 +142,8 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
   }
 
   // --- Klaffbron --------------------------------------------------------------------
-  const mitt = narmasteGata(karta.gator, -257, -14, (g) => g.n === 'Klaffbron')
-  if (mitt) {
+  const mitt = narmasteGata(ruta.gator, -257, -14, (g) => g.n === 'Klaffbron')
+  if (mitt && karta.nyckel(-257, -14) === `${ruta.i}_${ruta.j}`) {
     const v = mitt.riktning
     const f = new THREE.Vector3(Math.sin(v), 0, Math.cos(v))
     const h = new THREE.Vector3(Math.cos(v), 0, -Math.sin(v))
@@ -244,7 +245,7 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
   const strale: number[] = []
   const signal: THREE.BufferGeometry[][][] = [0, 1].map(() => [[], [], []])
   const skyltar: THREE.BufferGeometry[] = []
-  for (const [typ, cx, cy, vinkel] of karta.saker) {
+  for (const [typ, cx, cy, vinkel] of ruta.saker) {
     const [x, z] = [cx / 100, -cy / 100]
     const y = T.hojd(x, z) + HOJD_TROTTOAR
     const till = new THREE.Matrix4().makeRotationY(vinkel).setPosition(x, y, z)
@@ -288,7 +289,7 @@ export function byggLandmarken(karta: Karta, T: Terrang, grupp: THREE.Group, lad
   visa(socklar, sten)
   visa(figurer, brons)
   visa(stolpar, plat)
-  visa(skyltar, medLampljus(new THREE.MeshStandardMaterial({ map: (() => { const t = text('BUSS', 256, '#fff', '#1f4aa8', '800 84px sans-serif'); return t })(), roughness: 0.5 })))
+  visa(skyltar, delat('buss', () => medLampljus(new THREE.MeshStandardMaterial({ map: text('BUSS', 256, '#fff', '#1f4aa8', '800 84px sans-serif'), roughness: 0.5 }))))
   const SF = ['#ff2716', '#ffb515', '#1fe06a']
   const signalmat = signal.map((fas) =>
     fas.map((lista, i) => {

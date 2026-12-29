@@ -1,5 +1,4 @@
 import * as THREE from 'three'
-import type { Karta } from './karta'
 import type { Terrang } from './terrang'
 
 export type Tid = 'dag' | 'solnedgang' | 'kvall' | 'natt'
@@ -180,52 +179,79 @@ const SPEGELKOD = `#include <lights_fragment_maps>
 
 // --- Gatlyktornas sken -------------------------------------------------------------
 
+/** Så stort område runt bilen som gatljusets bild täcker, i meter */
+const LAMPBREDD = 1500
+
 /**
  * Över tusen gatlyktor är för många för riktiga ljuskällor. Deras sken målas i
- * stället i en bild över staden, som mark, hus, träd och bil läser av där de står.
+ * stället i en bild över området runt bilen, som mark, hus, träd och bil läser av där de står.
  */
 export const lampljus = {
   karta: { value: null as THREE.Texture | null },
   mark: { value: null as THREE.Texture | null },
-  ram: { value: new THREE.Vector4() },
+  ram: { value: new THREE.Vector4(0, 0, 1, 1) },
   styrka: { value: 0 },
+  /** Stadens samlade sken, som når även dit ingen lykta står */ grund: { value: 0.1 },
 }
 
-export function byggLampkarta(karta: Karta, T: Terrang, extra: [number, number][]) {
-  const [x0, y0, x1, y1] = karta.ram
-  const marg = 60
-  const [vx, vz, bx, bz] = [x0 - marg, -y1 - marg, x1 - x0 + marg * 2, y1 - y0 + marg * 2]
-  lampljus.ram.value.set(vx, vz, bx, bz)
-  const c = document.createElement('canvas')
-  c.width = c.height = 2048
-  const g = c.getContext('2d')!
-  // Stadens samlade sken når även dit ingen lykta står
-  g.fillStyle = '#2c2c2c'
-  g.fillRect(0, 0, 2048, 2048)
-  g.globalCompositeOperation = 'lighter'
-  const lampor: [number, number][] = [...karta.lyktor.map(([x, y, v]): [number, number] => [x / 100 + Math.cos(v) * 1.1, -y / 100 - Math.sin(v) * 1.1]), ...extra]
-  for (const [x, z] of lampor) {
-    const px = ((x - vx) / bx) * 2048
-    const pz = ((z - vz) / bz) * 2048
-    const rad = (34 / bx) * 2048
-    const gr = g.createRadialGradient(px, pz, 0, px, pz, rad)
-    gr.addColorStop(0, 'rgba(255,255,255,.82)')
-    gr.addColorStop(0.22, 'rgba(255,255,255,.5)')
-    gr.addColorStop(0.55, 'rgba(255,255,255,.13)')
-    gr.addColorStop(1, 'rgba(255,255,255,0)')
-    g.fillStyle = gr
-    g.fillRect(px - rad, pz - rad, rad * 2, rad * 2)
+export class Lampkarta {
+  private mal: THREE.WebGLRenderTarget
+  private scen = new THREE.Scene()
+  private kam = new THREE.OrthographicCamera(-LAMPBREDD / 2, LAMPBREDD / 2, LAMPBREDD / 2, -LAMPBREDD / 2, 0, 10)
+  private nat: THREE.InstancedMesh | null = null
+  private form = new THREE.PlaneGeometry(68, 68)
+  private sken = new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    vertexShader: 'varying vec2 vU; void main(){ vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vU; void main(){ float d = length(vU); float a = d < 0.22 ? mix(0.82, 0.5, d / 0.22) : d < 0.55 ? mix(0.5, 0.13, (d - 0.22) / 0.33) : mix(0.13, 0.0, min(1.0, (d - 0.55) / 0.45)); gl_FragColor = vec4(vec3(a), 1.0); }',
+  })
+  private hojder = new Uint16Array(160 * 160)
+  private x = Infinity
+  private z = Infinity
+  private renderare: THREE.WebGLRenderer
+
+  constructor(renderare: THREE.WebGLRenderer, mobil: boolean) {
+    this.renderare = renderare
+    this.mal = new THREE.WebGLRenderTarget(mobil ? 1024 : 2048, mobil ? 1024 : 2048, { depthBuffer: false })
+    lampljus.karta.value = this.mal.texture
+    const m = new THREE.DataTexture(this.hojder, 160, 160, THREE.RedFormat, THREE.HalfFloatType)
+    m.minFilter = m.magFilter = THREE.LinearFilter
+    lampljus.mark.value = m
+    this.kam.position.z = 5
   }
-  const t = new THREE.CanvasTexture(c)
-  t.flipY = false
-  lampljus.karta.value = t
-  const n = 160
-  const d = new Uint16Array(n * n)
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) d[j * n + i] = THREE.DataUtils.toHalfFloat(T.hojd(vx + ((i + 0.5) / n) * bx, vz + ((j + 0.5) / n) * bz))
-  const m = new THREE.DataTexture(d, n, n, THREE.RedFormat, THREE.HalfFloatType)
-  m.minFilter = m.magFilter = THREE.LinearFilter
-  m.needsUpdate = true
-  lampljus.mark.value = m
+
+  /** Målar om när bilen har kommit en bit eller när rutor har tillkommit. */
+  uppdatera(x: number, z: number, T: Terrang, lampor: () => [number, number][], nytt: boolean) {
+    if (!nytt && Math.hypot(x - this.x, z - this.z) < 160) return
+    this.x = x
+    this.z = z
+    const H = LAMPBREDD / 2
+    lampljus.ram.value.set(x - H, z - H, LAMPBREDD, LAMPBREDD)
+    const nara = lampor().filter(([a, b]) => Math.abs(a - x) < H + 34 && Math.abs(b - z) < H + 34)
+    // Ute på landet är det mörkt mellan lyktorna, i staden aldrig riktigt
+    const tatt = nara.filter(([a, b]) => Math.hypot(a - x, b - z) < 420).length
+    lampljus.grund.value = 0.035 + 0.14 * Math.min(1, tatt / 110)
+    this.nat?.dispose()
+    this.scen.clear()
+    this.nat = new THREE.InstancedMesh(this.form, this.sken, Math.max(1, nara.length))
+    this.nat.count = nara.length
+    this.nat.frustumCulled = false
+    const m = new THREE.Matrix4()
+    nara.forEach(([a, b], i) => this.nat!.setMatrixAt(i, m.makeTranslation(a - x, b - z, 0)))
+    this.scen.add(this.nat)
+    const r = this.renderare
+    const forra = r.getRenderTarget()
+    const farg = r.getClearColor(new THREE.Color())
+    const alfa = r.getClearAlpha()
+    r.setRenderTarget(this.mal)
+    r.setClearColor(0x000000, 1)
+    r.clear()
+    r.render(this.scen, this.kam)
+    r.setRenderTarget(forra)
+    r.setClearColor(farg, alfa)
+    for (let j = 0; j < 160; j++) for (let i = 0; i < 160; i++) this.hojder[j * 160 + i] = THREE.DataUtils.toHalfFloat(T.hojd(x - H + ((i + 0.5) / 160) * LAMPBREDD, z - H + ((j + 0.5) / 160) * LAMPBREDD))
+    lampljus.mark.value!.needsUpdate = true
+  }
 }
 
 /** Det som speglar sig i lack och glas: omgivningen filmad från bilen, en sida i taget. */
@@ -277,7 +303,7 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
   const forra = m.onBeforeCompile
   m.onBeforeCompile = (s, r) => {
     forra.call(m, s, r)
-    Object.assign(s.uniforms, { lampkarta: lampljus.karta, lampmark: lampljus.mark, lampram: lampljus.ram, lampstyrka: lampljus.styrka, spegelkub: spegel.kub, spegelpa: spegel.pa })
+    Object.assign(s.uniforms, { lampkarta: lampljus.karta, lampmark: lampljus.mark, lampram: lampljus.ram, lampgrund: lampljus.grund, lampstyrka: lampljus.styrka, spegelkub: spegel.kub, spegelpa: spegel.pa })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampP;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -288,7 +314,7 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
        vLampP = (modelMatrix * lampP).xyz;`,
     )
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLampP; uniform sampler2D lampkarta; uniform sampler2D lampmark; uniform vec4 lampram; uniform float lampstyrka; uniform samplerCube spegelkub; uniform float spegelpa;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLampP; uniform sampler2D lampkarta; uniform sampler2D lampmark; uniform vec4 lampram; uniform float lampstyrka; uniform float lampgrund; uniform samplerCube spegelkub; uniform float spegelpa;')
       .replace('#include <lights_fragment_maps>', SPEGELKOD)
       .replace(
         '#include <opaque_fragment>',
@@ -296,7 +322,8 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
            vec2 lampuv = (vLampP.xz - lampram.xy) / lampram.zw;
            float over = vLampP.y - texture2D(lampmark, lampuv).r;
            vec3 nv = inverseTransformDirection(normal, viewMatrix);
-           float sken = texture2D(lampkarta, lampuv).r * smoothstep(19.0, 4.0, over) * mix(0.62, 1.0, max(nv.y, 0.0));
+           float innanfor = step(max(abs(lampuv.x - 0.5), abs(lampuv.y - 0.5)), 0.497);
+           float sken = min(1.0, lampgrund + texture2D(lampkarta, lampuv).r * innanfor) * smoothstep(19.0, 4.0, over) * mix(0.62, 1.0, max(nv.y, 0.0));
            #ifdef USE_NORMALMAP
              // Ljuset kommer från närmaste lykta, så reliefen i ytan får en ljus och en mörk sida
              vec2 mot = vec2(texture2D(lampkarta, lampuv + vec2(3.0 / lampram.z, 0.0)).r, texture2D(lampkarta, lampuv + vec2(0.0, 3.0 / lampram.w)).r) - texture2D(lampkarta, lampuv).r;

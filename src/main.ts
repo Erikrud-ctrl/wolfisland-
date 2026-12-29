@@ -13,7 +13,7 @@ import { byggBil, type Bilvisning } from './bilkaross'
 import { Bilfysik, STEG } from './fysik'
 import { Hud } from './hud'
 import { Foljekamera } from './kamera'
-import { aterstallningsplats, laddaKarta, narmasteGata, vattenniva } from './karta'
+import { aterstallningsplats, Karta, laddaFjarran, laddaIndex, narmasteGata, vattenniva } from './karta'
 import { Narskugga } from './narskugga'
 import { Ljus, Spegling, TIDER, type Tid } from './ljus'
 import { Ljud } from './ljud'
@@ -51,9 +51,17 @@ async function framsteg(procent: number, text: string) {
   await new Promise((r) => setTimeout(r, 30))
 }
 
+type Ort = 'trollhattan' | 'vargon'
+/** Var man börjar: ungefärlig plats, gatan där, färdriktning och startsidans kameraplats och mål */
+const ORTER: Record<Ort, { namn: string; nara: [number, number]; gata: string; riktning: number; vy: [number, number, number, number] }> = {
+  trollhattan: { namn: 'Trollhättan', nara: [-40, 330], gata: 'Strandgatan', riktning: Math.PI, vy: [-168, -168, -134, -224] },
+  vargon: { namn: 'Vargön', nara: [6935, -7974], gata: 'Lokes väg', riktning: Math.PI / 2, vy: [6905, -7962, 6941, -7992] },
+}
+
 async function starta() {
   await framsteg(6, 'Laddar kartan')
-  const [karta] = await Promise.all([laddaKarta(), RAPIER.init()])
+  const [index, fjarr] = await Promise.all([laddaIndex(), laddaFjarran(), RAPIER.init()])
+  const karta = new Karta(index)
   await framsteg(34, 'Laddar typsnitt')
   await Promise.all(['850 32px', 'italic 850 32px'].map((f) => document.fonts.load(`${f} "Sofia Sans Extra Condensed Variable"`)).concat(document.fonts.load('600 16px "Familjen Grotesk Variable"'))).catch(() => {})
   await framsteg(42, 'Bygger staden')
@@ -74,8 +82,10 @@ async function starta() {
   const fysik = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   fysik.timestep = STEG
   const handelser = new RAPIER.EventQueue(true)
-  const varld = byggVarld(karta, RAPIER, fysik, { mobil, ...klocka })
+  const varld = byggVarld(karta, fjarr, RAPIER, fysik, renderare, { mobil, ...klocka })
   scen.add(varld.grupp)
+  let ort: Ort = minne('kt-ort') === 'vargon' ? 'vargon' : 'trollhattan'
+  await varld.gorKlart(...ORTER[ort].nara, (a) => framsteg(Math.round(42 + a * 45), 'Bygger staden'))
   await framsteg(88, 'Ställer fram bilarna')
   const spar = new Sladdspar()
   const rok = new Avgasrok()
@@ -119,9 +129,11 @@ async function starta() {
   })
   const ljud = new Ljud()
 
-  // Startplats på Strandgatan om den finns, annars närmast mitten
-  const start = narmasteGata(karta.gator, -40, 330, (g) => g.n === 'Strandgatan' && g.k !== 'pedestrian') ?? narmasteGata(karta.gator, 0, 0)!
-  const startplats = aterstallningsplats(karta, start.x, start.z, Math.PI)
+  const startplats = () => {
+    const { nara: [x, z], gata, riktning } = ORTER[ort]
+    const p = narmasteGata(karta.gator, x, z, (g) => g.n === gata && g.k !== 'pedestrian') ?? { x, z }
+    return aterstallningsplats(karta, p.x, p.z, riktning)
+  }
 
   let bilnr = Math.max(0, BILAR.findIndex((b) => b.id === minne('kt-bil')))
   let lacknr = Math.min(LACKER.length - 1, Math.max(0, Number(minne('kt-lack') ?? 3) || 0))
@@ -330,6 +342,25 @@ async function starta() {
       $(k.dataset.panel!).hidden = !pa
     }
   }
+  /** Flyttar bilen till en annan ort. Området där byggs först. */
+  let flyttar = false
+  const bytOrt = async (o: Ort) => {
+    if (flyttar || o === ort) return
+    flyttar = true
+    ort = o
+    minne('kt-ort', o)
+    $('laddar').hidden = false
+    $('laddar').classList.remove('klar')
+    await framsteg(5, `Kör till ${ORTER[o].namn}`)
+    await varld.gorKlart(...ORTER[o].nara, (a) => framsteg(Math.round(5 + a * 93), `Bygger ${ORTER[o].namn}`))
+    kamera.vyplats = ORTER[o].vy
+    bil.flytta(startplats())
+    spar.bryt()
+    synka()
+    $('laddar').classList.add('klar')
+    setTimeout(() => ($('laddar').hidden = true), 600)
+    flyttar = false
+  }
   const oppnaGarage = () => {
     if (bil.iVatten > 0) return
     stallTillbaka()
@@ -369,6 +400,7 @@ async function starta() {
     ritaLjud()
   }
   const ritaKamera = segment('kameror', ([['Långt', 'langt'], ['Nära', 'nara'], ['Huv', 'huv']] as const).map(([n, l]) => [n, () => kamera.lage === l, () => (kamera.lage = l)]))
+  segment('orter', (Object.keys(ORTER) as Ort[]).map((o) => [ORTER[o].namn, () => ort === o, () => void bytOrt(o)]))
   const ritaLjud = segment('ljudval', [['På', () => ljud.pa, () => ljud.pa || vaxlaLjud()], ['Av', () => !ljud.pa, () => ljud.pa && vaxlaLjud()]])
 
   const handla = (h: Handling) => {
@@ -417,7 +449,8 @@ async function starta() {
   addEventListener('resize', storlek)
   storlek()
   sattTid(tidpunkt)
-  valjBil(startplats)
+  kamera.vyplats = ORTER[ort].vy
+  valjBil(startplats())
 
   // --- Spelslinga ----------------------------------------------------------------------
   const STILLA = { gas: 0, broms: 0, ratt: 0, handbroms: true }
@@ -429,7 +462,8 @@ async function starta() {
   let matning = 0
 
   const stega = (dt: number) => {
-    if (lage === 'start') return
+    // Vänta om marken under bilen inte hunnit byggas
+    if (lage === 'start' || flyttar || !varld.klar(pos.x, pos.z)) return
     const reglage = lage === 'kor' ? styrning.las(dt) : STILLA
     rest += dt
     while (rest >= STEG) {
@@ -495,7 +529,7 @@ async function starta() {
     rok.uppdatera(dt, bil, p, q, innerHeight * tathet, ljus.nu.lampor > 0)
     klocka.tid.value = tid
     ljus.folj(kamera.kamera, mark.hojd(kamera.kamera.position.x, kamera.kamera.position.z))
-    varld.uppdatera(dt, kamera.kamera.position)
+    if (!flyttar) varld.uppdatera(dt, kamera.kamera.position, p)
     spegling?.uppdatera(renderare, scen, p)
     if (!mobil) komp.render(dt)
     else renderare.render(scen, kamera.kamera)
@@ -530,7 +564,7 @@ async function starta() {
   setTimeout(() => ($('laddar').hidden = true), 600)
 
   // För automatiska tester i webbläsaren
-  if (import.meta.env.DEV) Object.assign(window, { spel: { oppnaGarage, kamera, karta, renderare, scen, stega, rita, sattTid, mark, get bil() { return bil }, pos } })
+  if (import.meta.env.DEV) Object.assign(window, { spel: { varld, bytOrt, oppnaGarage, kamera, karta, renderare, scen, stega, rita, sattTid, mark, get bil() { return bil }, pos } })
 }
 
 starta().catch((fel) => {

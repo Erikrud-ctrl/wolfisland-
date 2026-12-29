@@ -1,6 +1,6 @@
 # Kör Trollhättan
 
-Prototyp av ett bilspel i 3D för webbläsaren. Du kör fritt i 1,5 x 1,6 km av Trollhättan: centrum, Klaffbron, fallen och kraftverken Hojum och Olidan. Gator, hus, broar, vatten och träd kommer från OpenStreetMap och höjderna från Copernicus. Tio bilar, nitro, och dag, solnedgång, kväll eller natt. Byggt med Three.js (grafik), Rapier (fysik) och Vite.
+Prototyp av ett bilspel i 3D för webbläsaren. Du kör fritt i Trollhättan (centrum, Klaffbron, fallen och kraftverken Hojum och Olidan) och hela vägen till Vargön, 13 km, med hela samhället, idrottsplatsen, smältverket och Hunnebergs bergvägg. Gator, hus, broar, vatten och träd kommer från OpenStreetMap och höjderna från Copernicus. Tio bilar, nitro, och dag, solnedgång, kväll eller natt. Byggt med Three.js (grafik), Rapier (fysik) och Vite.
 
 Det här repot innehöll tidigare Wargöns IK:s träningsapp. Den finns kvar i git-historiken, senast i commit `8da5cc8`.
 
@@ -26,14 +26,14 @@ npm test          # tester av bilfysik och karta
 npm run build     # bygger till dist/
 ```
 
-Kartan ligger färdig i `public/karta.json`. Hämta ny data med:
+Kartan ligger färdig i `public/karta/`, en fil per ruta på 500 x 500 meter. Spelet läser in rutorna runt bilen och släpper dem bakom den. Hämta ny data med:
 
 ```bash
 pip install pyarrow shapely scipy tifffile imagecodecs
 python3 scripts/hamta_karta.py --ny
 ```
 
-Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom fallen (`FORS`) är uppmätta för hand i höjddatan.
+Vägen, vilka rutor som går att köra i och vattennivåerna ställs in överst i skriptet. Vattennivåerna genom fallen (`FORS`) är uppmätta för hand i höjddatan.
 
 `public/konceptbil.glb` görs med `scripts/bygg_konceptbil.mjs`. Hur står överst i filen.
 
@@ -43,7 +43,11 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 | --- | --- |
 | `scripts/hamta_karta.py` | Hämtar OpenStreetMap-data och gör om den till ytor, kanter och hus |
 | `src/karta.ts` | Läser kartan, hittar närmaste gata och återställningsplats |
-| `src/varld.ts` | Bygger staden: mark, hus, vatten, träd, räcken och kollisionsytor |
+| `src/varld.ts` | Bygger rutorna runt bilen: mark, hus, vatten, lövträd, räcken och kollisionsytor |
+| `src/landsbygd.ts` | Järnväg, kraftledningar, kantstolpar, fotbollsplaner och smältverket |
+| `src/skog.ts` | Granskogen |
+| `src/fjarran.ts` | Landskapet bortom de byggda rutorna |
+| `src/delat.ts` | Material och former som rutorna delar |
 | `src/terrang.ts` | Markens höjd, och delning av ytor så att allt följer backarna |
 | `src/fors.ts` | Fallen: vattenyta, skum, stenar och vattendimma |
 | `src/landmarken.ts` | Klaffbron, kyrkan, skyltar, torgens möbler och trafikljus. Fasader för kända hus ställs in överst |
@@ -61,6 +65,8 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 
 - **Från OpenStreetMap:** gatornas läge, namn och klass, husens form, vatten, broar, övergångsställen, parkeringar, grönytor, utritade träd, bänkar, fontäner och trafikljus.
 - **Från Copernicus DEM (cirka 30 m upplösning):** markens höjd och vattennivåerna. Datan mäter även tak och trädkronor. Marken under är därför uträknad och kan avvika några meter, mest i branter.
+- **Från ESA WorldCover 2021:** var det är skog och åker där OpenStreetMap saknar uppgift.
+- **Förenklat:** broar över andra vägar och över järnvägen är plankorsningar. Bara broar över vatten är byggda.
 - **Uppskattat:** hushöjder (saknas för nästan alla hus i datan), fasader, takform, gatubredder, vägmarkeringar, träd i skogsområden, lyktstolpar, butiker och deras namn, parkerade bilar och allt smått på trottoarerna. Landmärkenas detaljer (Klaffbrons balkar och manöverhus, kyrkans torn, skyltar) är fria tolkningar. I verkligheten är fallen oftast torrlagda utom när vatten släpps på.
 
 ## Utseende
@@ -73,9 +79,11 @@ Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthl
 
 ## Kartdata
 
-© [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyright), licens ODbL 1.0. Datan hämtas via [Overture Maps Foundation](https://overturemaps.org/). Källangivelsen måste finnas kvar synligt i spelet. `public/karta.json` är en bearbetad databas från OpenStreetMap och omfattas av samma licens.
+© [OpenStreetMaps bidragsgivare](https://www.openstreetmap.org/copyright), licens ODbL 1.0. Datan hämtas via [Overture Maps Foundation](https://overturemaps.org/). Källangivelsen måste finnas kvar synligt i spelet. `public/karta/` är en bearbetad databas från OpenStreetMap och omfattas av samma licens.
 
 Höjder: Copernicus DEM GLO-30. © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+Skog och åker: © ESA WorldCover project 2021, contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Bearbetat.
 
 ## Konceptbilen
 

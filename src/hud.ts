@@ -1,35 +1,35 @@
-import { narmasteGata, type Karta, type Ringar } from './karta'
+import { narmasteGata, punkter, type Karta, type Ringar, type Ruta } from './karta'
 import type { Bilfysik } from './fysik'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
 export class Hud {
-  private bild: HTMLCanvasElement
+  private bilder = new Map<string, HTMLCanvasElement>()
+  private rutt
+  /** sträckan från Trollhättan till varje punkt på vägen */ private langs: number[] = [0]
   private ctx: CanvasRenderingContext2D
   private mat: CanvasRenderingContext2D
   private skala = 1.5
   private gatutid = 0
   private karta: Karta
-  private namngivna
 
   constructor(karta: Karta) {
     this.karta = karta
-    this.namngivna = karta.gator.filter((g) => g.n)
+    this.rutt = punkter(karta.index.rutt)
+    for (let i = 1; i < this.rutt.length; i++) this.langs.push(this.langs[i - 1] + Math.hypot(this.rutt[i].x - this.rutt[i - 1].x, this.rutt[i].z - this.rutt[i - 1].z))
     this.ctx = $<HTMLCanvasElement>('minikarta').getContext('2d')!
     this.mat = $<HTMLCanvasElement>('matare').getContext('2d')!
-    this.bild = this.ritaKarta()
   }
 
-  private ritaKarta() {
-    const k = this.karta
-    const [x0, y0, x1, y1] = k.ram
-    const m = 60
+  /** Minikartans bild av en ruta */
+  private ritaRuta(k: Ruta) {
+    const [x0, z0] = this.karta.lage(k.i, k.j)
+    const L = this.karta.index.sida
     const c = document.createElement('canvas')
-    c.width = (x1 - x0 + m * 2) * this.skala
-    c.height = (y1 - y0 + m * 2) * this.skala
+    c.width = c.height = L * this.skala
     const g = c.getContext('2d')!
     g.scale(this.skala, this.skala)
-    g.translate(m - x0, m + y1)
+    g.translate(-x0, -z0)
     const fyll = (lista: Ringar[], farg: string) => {
       g.fillStyle = farg
       g.beginPath()
@@ -41,8 +41,11 @@ export class Hud {
       g.fill('evenodd')
     }
     g.fillStyle = '#101a24'
-    g.fillRect(x0 - m, -y1 - m, x1 - x0 + m * 2, y1 - y0 + m * 2)
+    g.fillRect(x0, z0, L, L)
     fyll(k.gras, '#14322a')
+    fyll(k.planyta, '#1d4a36')
+    fyll(k.aker, '#33311c')
+    fyll(k.skogsmark, '#0e261f')
     fyll(k.torg, '#1f2c38')
     fyll(k.vatten.map((v) => v.p), '#0d3a5c')
     fyll(k.hus.map((h) => h.p), '#1d2935')
@@ -55,9 +58,13 @@ export class Hud {
         for (let i = 0; i < ga.p.length; i += 2) g[i ? 'lineTo' : 'moveTo'](ga.p[i] / 100, -ga.p[i + 1] / 100)
         g.stroke()
       }
-    g.strokeStyle = '#ff4436'
-    g.lineWidth = 2
-    g.strokeRect(x0, -y1, x1 - x0, y1 - y0)
+    g.strokeStyle = '#3d4a54'
+    g.lineWidth = 1.5
+    for (const l of k.rals) {
+      g.beginPath()
+      for (let i = 0; i < l.length; i += 2) g[i ? 'lineTo' : 'moveTo'](l[i] / 100, -l[i + 1] / 100)
+      g.stroke()
+    }
     return c
   }
 
@@ -74,8 +81,34 @@ export class Hud {
     g.translate(B / 2, B * 0.58)
     g.scale(zoom, zoom)
     g.rotate(riktning + Math.PI)
-    g.scale(1 / this.skala, 1 / this.skala)
-    g.drawImage(this.bild, (this.karta.ram[0] - 60 - x) * this.skala, (-this.karta.ram[3] - 60 - z) * this.skala)
+    g.translate(-x, -z)
+    const L = this.karta.index.sida
+    let ritad = false
+    for (const n of this.bilder.keys()) if (!this.karta.rutor.has(n)) this.bilder.delete(n)
+    for (const [n, r] of this.karta.rutor) {
+      if (this.karta.till(r.i, r.j, x, z) > 130) continue
+      let bild = this.bilder.get(n)
+      if (!bild) {
+        // En ny ruta per bild räcker
+        if (ritad) continue
+        ritad = true
+        this.bilder.set(n, (bild = this.ritaRuta(r)))
+      }
+      const [x0, z0] = this.karta.lage(r.i, r.j)
+      g.drawImage(bild, x0 - 0.3, z0 - 0.3, L + 0.6, L + 0.6)
+    }
+    // Vägen mellan Trollhättan och Vargön
+    g.strokeStyle = '#ffbe1a'
+    g.lineWidth = 3.2
+    g.lineJoin = g.lineCap = 'round'
+    g.beginPath()
+    this.rutt.forEach((p, i) => {
+      const q = this.rutt[i + 1]
+      if (!q || Math.min(Math.hypot(p.x - x, p.z - z), Math.hypot(q.x - x, q.z - z), Math.hypot((p.x + q.x) / 2 - x, (p.z + q.z) / 2 - z)) > 260) return
+      g.moveTo(p.x, p.z)
+      g.lineTo(q.x, q.z)
+    })
+    g.stroke()
     // Norr visas på kartans kant
     const nv = riktning + Math.PI
     $('norr').style.transform = `translate(${(Math.sin(nv) * 7.5).toFixed(2)}rem, ${(-Math.cos(nv) * 7.5).toFixed(2)}rem)`
@@ -96,13 +129,31 @@ export class Hud {
     this.gatutid -= dt
     if (this.gatutid <= 0) {
       this.gatutid = 0.25
-      const t = narmasteGata(this.namngivna, x, z)
+      const t = narmasteGata(this.karta.gator, x, z, (g) => !!g.n)
+      this.visaOmrade(x, z)
       const syns = !!t && t.avstand < t.gata.b / 2 + 5
       if (syns && $('gata').textContent !== t.gata.n) $('gata').textContent = t.gata.n!
       if (!$('gata').textContent && t) $('gata').textContent = t.gata.n!
     }
   }
 
+
+  /** Ort, eller hur långt det är kvar till nästa när man är på väg */
+  private visaOmrade(x: number, z: number) {
+    let bast = { d: Infinity, s: 0 }
+    for (let i = 0; i + 1 < this.rutt.length; i++) {
+      const [a, b] = [this.rutt[i], this.rutt[i + 1]]
+      const [dx, dz] = [b.x - a.x, b.z - a.z]
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)))
+      const d = Math.hypot(a.x + dx * t - x, a.z + dz * t - z)
+      if (d < bast.d) bast = { d, s: this.langs[i] + t * Math.hypot(dx, dz) }
+    }
+    const kvar = this.langs[this.langs.length - 1] - bast.s
+    const km = (m: number) => (m / 1000).toFixed(1).replace('.', ',')
+    if (-z < 1500 && x < 1100) $('omrade').textContent = `Trollhättan · Vargön ${km(kvar)} km`
+    else if (-z > 7300) $('omrade').textContent = `Vargön · Trollhättan ${km(bast.s)} km`
+    else $('omrade').textContent = `Vargön ${km(kvar)} km · Trollhättan ${km(bast.s)} km`
+  }
 
   /** Rund varvräknare med farten i mitten och nitro under. */
   private ritaMatare(b: Bilfysik) {

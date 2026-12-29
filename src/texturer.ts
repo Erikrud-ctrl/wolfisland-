@@ -726,3 +726,149 @@ export function text(rad: string, bredd: number, farg: string, bak: string | nul
   g.fillText(rad, bredd / 2, 88, bredd - 40)
   return textur(c)
 }
+
+/** Stubbåker i rader. */
+export function aker() {
+  const s = 1024
+  const { c, g } = duk(s, s)
+  const r = slumpare(301)
+  g.fillStyle = '#8a7444'
+  g.fillRect(0, 0, s, s)
+  flackar(g, s, 60, ['rgba(70,56,32,.3)', 'rgba(196,172,108,.24)', 'rgba(98,104,54,.24)'], 40, 200, 302)
+  for (let j = 0; j < 64; j++) {
+    const x = (j * s) / 64
+    g.fillStyle = 'rgba(52,40,24,.42)'
+    g.fillRect(x, 0, 6, s)
+    for (let i = 0; i < 260; i++) {
+      const y = r() * s
+      g.strokeStyle = `rgba(${200 + r() * 40},${176 + r() * 34},${110 + r() * 40},${0.35 + r() * 0.4})`
+      g.lineWidth = 1 + r()
+      g.beginPath()
+      g.moveTo(x + 9 + r() * 6, y)
+      g.lineTo(x + 7 + r() * 11, y + 6 + r() * 12)
+      g.stroke()
+    }
+  }
+  brus(g, s, s, 24)
+  return textur(c)
+}
+
+export function grus() {
+  const s = 512
+  const { c, g } = duk(s, s)
+  const r = slumpare(311)
+  g.fillStyle = '#857b6c'
+  g.fillRect(0, 0, s, s)
+  for (let i = 0; i < 9000; i++) {
+    const l = 90 + r() * 110
+    g.fillStyle = `rgb(${l + 6},${l},${l - 10})`
+    g.beginPath()
+    g.ellipse(r() * s, r() * s, 1 + r() * 2.6, 0.8 + r() * 2, r() * 3, 0, 6.3)
+    g.fill()
+  }
+  flackar(g, s, 20, ['rgba(50,42,32,.2)', 'rgba(200,190,170,.12)'], 30, 120, 312)
+  brus(g, s, s, 20)
+  return textur(c)
+}
+
+/** Viltstängsel: ett fack på fyra meter med trästolpe och nät. */
+export function stangsel() {
+  const { c, g } = duk(512, 256)
+  g.strokeStyle = 'rgba(150,156,156,1)'
+  g.lineWidth = 2
+  for (let x = 0; x < 512; x += 26) {
+    g.beginPath()
+    g.moveTo(x, 0)
+    g.lineTo(x, 256)
+    g.stroke()
+  }
+  for (let y = 4; y < 256; y += 8 + (256 - y) * 0.09) {
+    g.beginPath()
+    g.moveTo(0, y)
+    g.lineTo(512, y)
+    g.stroke()
+  }
+  g.fillStyle = '#6d5b46'
+  g.fillRect(0, 0, 13, 256)
+  return textur(c)
+}
+
+/** Grangren med barr, spetsen uppåt i bilden. */
+export function grangren() {
+  const { c, g } = duk(512, 512)
+  g.scale(2, 2)
+  const r = slumpare(331)
+  const kvist = (x: number, y: number, v: number, l: number, djup: number) => {
+    const [x2, y2] = [x + Math.cos(v) * l, y - Math.sin(v) * l]
+    g.strokeStyle = '#3a2c1e'
+    g.lineWidth = djup ? 1.5 : 4
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x2, y2)
+    g.stroke()
+    const n = Math.floor(l / 1.5)
+    for (let i = 0; i < n; i++) {
+      const t = i / n
+      const [px, py] = [x + (x2 - x) * t, y + (y2 - y) * t]
+      for (const sida of [1, -1]) {
+        const w = v + sida * (0.7 + r() * 0.4)
+        const ln = 5 + r() * 5
+        const l0 = 12 + r() * r() * 88
+        g.strokeStyle = `rgb(${l0 * 0.6},${l0 + 10},${l0 * 0.42})`
+        g.lineWidth = 0.9
+        g.beginPath()
+        g.moveTo(px, py)
+        g.lineTo(px + Math.cos(w) * ln, py - Math.sin(w) * ln)
+        g.stroke()
+      }
+    }
+    if (!djup) for (let i = 1; i < 9; i++) for (const sida of [1, -1]) kvist(x + (x2 - x) * (i / 9.5), y + (y2 - y) * (i / 9.5), v + sida * 0.85, (1 - i / 10) * 100, 1)
+  }
+  kvist(128, 252, Math.PI / 2, 236, 0)
+  const t = textur(c)
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  return t
+}
+
+/** Hela granar sedda från sidan, för skogen på håll. */
+export function gransiluett() {
+  const { c, g } = duk(256, 512)
+  const r = slumpare(341)
+  g.fillStyle = '#4a3a2a'
+  g.fillRect(122, 440, 12, 72)
+  for (let i = 0; i < 5200; i++) {
+    const t = Math.sqrt(r())
+    const y = 6 + t * 470
+    const lager = 0.72 + 0.28 * (((y * 0.045) % 1) + 0.1)
+    const x = 128 + (r() + r() - 1) * (4 + t * 112) * lager
+    const l = 10 + r() * r() * 74 + (x < 128 ? 6 : 0)
+    g.strokeStyle = `rgb(${l * 0.62},${l + 10},${l * 0.44})`
+    g.lineWidth = 2.6
+    g.beginPath()
+    g.moveTo(x, y)
+    g.lineTo(x + (x - 128) * 0.1 + (r() - 0.5) * 8, y + 6 + r() * 12)
+    g.stroke()
+  }
+  const t = textur(c)
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+  return t
+}
+
+/** Vägmärke med flera rader. */
+export function vagskylt(rader: string[], bak: string, fram: string) {
+  const { c, g } = duk(512, 128 * rader.length)
+  g.fillStyle = fram
+  g.beginPath()
+  g.roundRect(0, 0, 512, c.height, 26)
+  g.fill()
+  g.fillStyle = bak
+  g.beginPath()
+  g.roundRect(9, 9, 494, c.height - 18, 20)
+  g.fill()
+  g.fillStyle = fram
+  g.font = '600 74px "Familjen Grotesk Variable", sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  rader.forEach((t, i) => g.fillText(t, 256, 128 * i + 68, 460))
+  return textur(c)
+}

@@ -37,8 +37,8 @@ export interface Hjul {
   punkt: THREE.Vector3
 }
 
-const FRIKTION: Record<Underlag, number> = { asfalt: 1, sten: 0.92, gras: 0.55 }
-const RULLMOTSTAND: Record<Underlag, number> = { asfalt: 0.014, sten: 0.02, gras: 0.09 }
+const FRIKTION: Record<Underlag, number> = { asfalt: 1, sten: 0.92, grus: 0.72, gras: 0.55 }
+const RULLMOTSTAND: Record<Underlag, number> = { asfalt: 0.014, sten: 0.02, grus: 0.035, gras: 0.09 }
 
 /** Däckets sidkraft som andel av greppet. Toppar vid ca 8 graders avdriftsvinkel och avtar sedan. */
 export function dackkurva(vinkel: number) {

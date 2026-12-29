@@ -1,4 +1,4 @@
-import type { Karta } from './karta'
+import type { Fjarran, Kartindex, Ruta } from './karta'
 
 type P2 = [number, number]
 
@@ -33,16 +33,43 @@ export class Terrang {
   private nx: number
   private nz: number
   private y: Float32Array
+  private index: Kartindex
 
-  constructor(t: Karta['terrang']) {
+  constructor(t: Kartindex) {
     this.ruta = t.ruta
-    this.nx = t.nx
-    this.nz = t.ny
-    this.x0 = t.x0
-    this.z0 = -(t.y0 + (t.ny - 1) * t.ruta)
-    this.y = new Float32Array(t.nx * t.ny)
-    // Kartan räknar rader norrut, spelet räknar z söderut
-    for (let j = 0; j < t.ny; j++) for (let i = 0; i < t.nx; i++) this.y[(t.ny - 1 - j) * t.nx + i] = t.z[j * t.nx + i] / 100
+    const n = t.sida / t.ruta
+    const i = t.rutor.map((r) => r[0])
+    const j = t.rutor.map((r) => r[1])
+    const [i0, i1, j0, j1] = [Math.min(...i), Math.max(...i), Math.min(...j), Math.max(...j)]
+    // En punkts marginal runt om, för rutornas ram
+    this.nx = (i1 - i0 + 1) * n + 3
+    this.nz = (j1 - j0 + 1) * n + 3
+    this.x0 = t.x0 + i0 * t.sida - t.ruta
+    this.z0 = -(t.y0 + (j1 + 1) * t.sida) - t.ruta
+    this.y = new Float32Array(this.nx * this.nz)
+    this.index = t
+  }
+
+  /** Ungefärliga höjder överallt, tills rutorna har lästs in. */
+  grovt(f: Fjarran) {
+    const z = heltal16(f.z)
+    for (let j = 0; j < this.nz; j++)
+      for (let i = 0; i < this.nx; i++) {
+        const u = Math.max(0, Math.min(f.nx - 1.001, (this.x0 + i * this.ruta - f.x0) / f.steg))
+        const v = Math.max(0, Math.min(f.ny - 1.001, (-(this.z0 + j * this.ruta) - f.y0) / f.steg))
+        const k = Math.floor(v) * f.nx + Math.floor(u)
+        const [a, b] = [u % 1, v % 1]
+        this.y[j * this.nx + i] = ((z[k] * (1 - a) + z[k + 1] * a) * (1 - b) + (z[k + f.nx] * (1 - a) + z[k + f.nx + 1] * a) * b) / 10
+      }
+  }
+
+  /** Lägger in en rutas höjder. Kartan räknar rader norrut, spelet räknar z söderut. */
+  lagg(r: Ruta) {
+    const t = this.index
+    const n = t.sida / t.ruta + 3
+    const i0 = Math.round((t.x0 + r.i * t.sida - t.ruta - this.x0) / t.ruta)
+    const j0 = Math.round((-(t.y0 + r.j * t.sida - t.ruta) - this.z0) / t.ruta)
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) this.y[(j0 - j) * this.nx + i0 + i] = r.z[j * n + i] / 100
   }
 
   hojd(x: number, z: number) {
@@ -120,4 +147,12 @@ export class Terrang {
     }
     return ut
   }
+}
+
+/** Heltal på 16 bitar ur en base64-text. */
+export function heltal16(t: string) {
+  const b = atob(t)
+  const ut = new Int16Array(b.length / 2)
+  for (let i = 0; i < ut.length; i++) ut[i] = b.charCodeAt(i * 2) | (b.charCodeAt(i * 2 + 1) << 8)
+  return ut
 }

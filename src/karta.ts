@@ -20,15 +20,12 @@ export interface Gata {
   p: number[]
 }
 
-export interface Karta {
-  kalla: string
-  mitt: [number, number]
-  /** spelområdet: väst, syd, öst, nord i meter från nollpunkten */
-  ram: [number, number, number, number]
-  kuliss: number
-  terrang: { x0: number; y0: number; nx: number; ny: number; ruta: number; z: number[] }
-  /** vattenytan genom fallen: [meter norrut, höjd i cm] */
-  fors: [number, number][]
+/** Allt som finns i en ruta på 500 meter. */
+export interface Ruta {
+  i: number
+  j: number
+  /** går att köra i; annars bara bakgrund */ kor: boolean
+  /** markhöjder i cm, rad för rad från söder, med en ram av grannrutornas punkter */ z: number[]
   /** y saknas för forsen, där nivån följer fors-profilen */
   vatten: { p: Ringar; y?: number }[]
   torg: Ringar[]
@@ -39,16 +36,97 @@ export interface Karta {
   trottoar: Ringar[]
   gard: Ringar[]
   gras: Ringar[]
+  grus: Ringar[]
+  banvall: Ringar[]
+  aker: Ringar[]
+  skogsmark: Ringar[]
+  planyta: Ringar[]
   kantsten: number[][]
+  vagkant: number[][]
   kaj: number[][]
   brokant: number[][]
   racke: number[][]
   streck: number[][]
+  kantlinje: number[][]
+  rals: number[][]
+  kraft: number[][]
   zebra: [number, number, number][]
   hus: Hus[]
   gator: Gata[]
   trad: [number, number][]
+  gran: [number, number][]
   lyktor: [number, number, number][]
+  stolpar: [number, number, number][]
+  /** fotbollsplaner */ planer: number[][]
+}
+
+export interface Kartindex {
+  kalla: string
+  mitt: [number, number]
+  x0: number
+  y0: number
+  /** rutornas sida i meter */ sida: number
+  /** höjdnätets steg i meter */ ruta: number
+  /** [kolumn österut, rad norrut, 1 om den går att köra i] */
+  rutor: [number, number, number][]
+  /** vattenytan genom fallen: [meter norrut, höjd i cm] */
+  fors: [number, number][]
+  /** vägen från Trollhättan till Vargön */
+  rutt: number[]
+}
+
+export interface Fjarran {
+  x0: number
+  y0: number
+  steg: number
+  nx: number
+  ny: number
+  z: string
+  sort: string
+}
+
+/** Kartan med de rutor som är inlästa just nu. */
+export class Karta {
+  readonly index: Kartindex
+  readonly rutor = new Map<string, Ruta>()
+  readonly finns = new Map<string, boolean>()
+  private allaGator: Gata[] | null = null
+
+  constructor(index: Kartindex) {
+    this.index = index
+    for (const [i, j, k] of index.rutor) this.finns.set(`${i}_${j}`, k === 1)
+  }
+
+  lagg(r: Ruta) {
+    this.rutor.set(`${r.i}_${r.j}`, r)
+    this.allaGator = null
+  }
+
+  slapp(nyckel: string) {
+    this.rutor.delete(nyckel)
+    this.allaGator = null
+  }
+
+  nyckel(x: number, z: number) {
+    const { x0, y0, sida } = this.index
+    return `${Math.floor((x - x0) / sida)}_${Math.floor((-z - y0) / sida)}`
+  }
+
+  /** Rutans läge: väst, nord, öst, syd i spelets koordinater */
+  lage(i: number, j: number): [number, number, number, number] {
+    const { x0, y0, sida } = this.index
+    return [x0 + i * sida, -(y0 + (j + 1) * sida), x0 + (i + 1) * sida, -(y0 + j * sida)]
+  }
+
+  /** Avståndet från en punkt till en ruta */
+  till(i: number, j: number, x: number, z: number) {
+    const [v, n, o, s] = this.lage(i, j)
+    return Math.hypot(Math.max(v - x, 0, x - o), Math.max(n - z, 0, z - s))
+  }
+
+  get gator() {
+    return (this.allaGator ??= [...this.rutor.values()].flatMap((r) => r.gator))
+  }
 }
 
 /** Punkt i spelvärlden: x österut, z söderut, i meter. */
@@ -62,10 +140,24 @@ export const HOJD_TROTTOAR = 0.1
 /** Så djupt är vattnet */
 export const DJUP = 5.5
 
-export async function laddaKarta(): Promise<Karta> {
-  const svar = await fetch('./karta.json')
-  if (!svar.ok) throw new Error(`Kartan kunde inte laddas (${svar.status})`)
-  return svar.json()
+async function hamta<T>(fil: string): Promise<T> {
+  // Ett nytt försök om nätet hickar till
+  for (let forsok = 0; ; forsok++) {
+    try {
+      const svar = await fetch(`./karta/${fil}.json`)
+      if (!svar.ok) throw new Error(`Kartan kunde inte laddas (${svar.status})`)
+      return await svar.json()
+    } catch (fel) {
+      if (forsok === 2) throw fel
+      await new Promise((r) => setTimeout(r, 700 * (forsok + 1)))
+    }
+  }
+}
+
+export const laddaIndex = () => hamta<Kartindex>('index')
+export const laddaFjarran = () => hamta<Fjarran>('fjarr')
+export async function laddaRuta(i: number, j: number, kor: boolean): Promise<Ruta> {
+  return { ...(await hamta<Ruta>(`${i}_${j}`)), i, j, kor }
 }
 
 export function punkter(ring: number[]): Punkt[] {
@@ -140,18 +232,23 @@ export function narmasteGata(gator: Gata[], x: number, z: number, filter: (g: Ga
 
 /** Avstånd in till spelområdets kant, negativt utanför. */
 export function tillKant(karta: Karta, x: number, z: number) {
-  const [x0, y0, x1, y1] = karta.ram
-  return Math.min(x - x0, x1 - x, -z - y0, y1 + z)
+  const { x0, y0, sida } = karta.index
+  const i = Math.floor((x - x0) / sida)
+  const j = Math.floor((-z - y0) / sida)
+  const inne = karta.finns.get(`${i}_${j}`) === true
+  let d: number = sida
+  for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) if ((karta.finns.get(`${i + a}_${j + b}`) === true) !== inne) d = Math.min(d, karta.till(i + a, j + b, x, z))
+  return inne ? d : -d
 }
 
 /** Vattenytans höjd på en plats, eller null på land. */
 export function vattenniva(karta: Karta, x: number, z: number): number | null {
-  for (const v of karta.vatten) if (iPolygon(v.p, x, z)) return v.y !== undefined ? v.y / 100 : forsniva(karta, z)
+  for (const v of karta.rutor.get(karta.nyckel(x, z))?.vatten ?? []) if (iPolygon(v.p, x, z)) return v.y !== undefined ? v.y / 100 : forsniva(karta, z)
   return null
 }
 
 export function forsniva(karta: Karta, z: number) {
-  const f = karta.fors
+  const f = karta.index.fors
   const y = -z
   if (y >= f[0][0]) return f[0][1] / 100
   for (let i = 0; i + 1 < f.length; i++)
@@ -161,10 +258,7 @@ export function forsniva(karta: Karta, z: number) {
 
 /** Närmaste plats att ställa tillbaka bilen på: en gata som inte går över vatten och inte ligger vid kartkanten. */
 export function aterstallningsplats(karta: Karta, x: number, z: number, onskadRiktning = 0): { x: number; z: number; riktning: number } {
-  const [x0, y0, x1, y1] = karta.ram
-  const kx = Math.max(x0 + 25, Math.min(x1 - 25, x))
-  const kz = Math.max(-y1 + 25, Math.min(-y0 - 25, z))
-  let bast = { x: 0, z: 0, riktning: 0 }
+  let bast = { x, z, riktning: onskadRiktning }
   let langst = Infinity
   for (const g of karta.gator) {
     if (g.k === 'service' || g.k === 'pedestrian') continue
@@ -175,7 +269,7 @@ export function aterstallningsplats(karta: Karta, x: number, z: number, onskadRi
       for (let j = 0; j <= n; j++) {
         const px = p[i].x + ((p[i + 1].x - p[i].x) * j) / n
         const pz = p[i].z + ((p[i + 1].z - p[i].z) * j) / n
-        const d = Math.hypot(px - kx, pz - kz)
+        const d = Math.hypot(px - x, pz - z)
         if (d >= langst || tillKant(karta, px, pz) < 25) continue
         if (vattenniva(karta, px, pz) !== null) continue
         langst = d
