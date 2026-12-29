@@ -75,7 +75,7 @@ Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthl
 
 ## Foton
 
-`lov.webp` och `gras.jpg` kommer från [ez-tree](https://github.com/dgreenheck/ez-tree), © 2024 Daniel Greenheck, MIT-licens (texten finns i `public/bild/LICENS-ez-tree.txt`). `bark.jpg` är [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) från Poly Haven, CC0. Även `asfalt` (Asphalt 04), `plattor` (Concrete Pavement), `grus` (Rocky Trail), `skogsmark` (Forest Leaves 02) och `berg` (Mossy Rock) med tillhörande relief kommer från [Poly Haven](https://polyhaven.com), CC0. Alla är nedskalade och färgjusterade.
+`lov.webp` och `gras.jpg` kommer från [ez-tree](https://github.com/dgreenheck/ez-tree), © 2024 Daniel Greenheck, MIT-licens (texten finns i `public/bild/LICENS-ez-tree.txt`). `bark.jpg` är [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) från Poly Haven, CC0. Även `asfalt` (Asphalt 04), `plattor` (Concrete Pavement), `tegel` (Red Brick), `grus` (Rocky Trail), `skogsmark` (Forest Leaves 02) och `berg` (Mossy Rock) med tillhörande relief kommer från [Poly Haven](https://polyhaven.com), CC0. Alla är nedskalade och färgjusterade.
 
 ## Kartdata
 

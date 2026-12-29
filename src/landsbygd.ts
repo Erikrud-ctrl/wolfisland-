@@ -3,8 +3,10 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { delat } from './delat'
 import { HOJD_TROTTOAR, narmasteGata, punkter, type Karta, type Ruta } from './karta'
 import { medLampljus } from './ljus'
+import { byggLokes } from './lokes'
 import type { Terrang } from './terrang'
 import * as tex from './texturer'
+import { stallUpp } from './valtbart'
 import { Byggare, minstaRektangel, type Bygge, type Lada, type Visa } from './varld'
 
 /** Skyltar längs vägen: meter från Trollhättan, färdriktning (1 = mot Vargön) och text */
@@ -241,7 +243,11 @@ export function* byggLandsbygd(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
     yield
   }
 
-  if (karta.nyckel(6941, -8000) === `${ruta.i}_${ruta.j}`) byggLokes(T, visa, lada)
+  if (karta.nyckel(6941, -8000) === `${ruta.i}_${ruta.j}`) {
+    const latta = byggLokes(T, grupp, visa, lada, miljo, malat())
+    grupp.userData.latta = latta
+    if (ruta.kor) stallUpp(latta)
+  }
 
   // --- Smältverket: skorstenar med rök och en skylt på den största hallen -----------------------
   for (const h of ruta.hus) {
@@ -290,82 +296,6 @@ export function* byggLandsbygd(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
       visa(new THREE.PlaneGeometry(22, 3.9).rotateY(e > 0 ? -r.v : -r.v + Math.PI).translate(r.cx - s * (r.b / 2 + 0.5) * e, bas + h.h * 0.72, r.cz + c * (r.b / 2 + 0.5) * e), m)
     }
   }
-}
-
-/** Huset på Lokes väg med veranda, knutar, altan, häck och flaggstång. */
-function byggLokes(T: Terrang, visa: Visa, lada: Lada) {
-  const [cx, cz, L, B] = [6941, -8000.2, 14, 8.1]
-  const v = Math.PI / 4
-  const bas = T.hojd(cx, cz) + HOJD_TROTTOAR
-  const m = new THREE.Matrix4().makeRotationY(v).setPosition(cx, bas, cz)
-  const delar: THREE.BufferGeometry[] = []
-  const klots = (b: number, h: number, d: number, x: number, y: number, z: number, f: string) => delar.push(fargad(new THREE.BoxGeometry(b, h, d).translate(x, y, z), f).applyMatrix4(m))
-  const vit = '#eeece4'
-  const f = B / 2
-  // Vita knutar och sockel
-  for (const x of [-L / 2, L / 2]) for (const z of [-f, f]) klots(0.22, 5, 0.22, x, 2, z, vit)
-  klots(L + 0.1, 0.9, B + 0.1, 0, -0.1, 0, '#8b8a86')
-  // Veranda med trappa, stolpar, räcke, dörr och tak
-  klots(3.2, 0.5, 1.9, 0, 0.2, f + 0.95, '#9a8f7e')
-  for (let i = 0; i < 2; i++) klots(1.5, 0.2, 0.34, 0, 0.26 - i * 0.18, f + 2.06 + i * 0.32, '#85898a')
-  for (const x of [-1.45, 1.45]) {
-    klots(0.13, 2.4, 0.13, x, 1.6, f + 1.8, vit)
-    klots(0.07, 0.07, 1.7, x, 1.35, f + 0.95, vit)
-    for (let i = 0; i < 8; i++) klots(0.04, 0.85, 0.04, x, 0.9, f + 0.25 + i * 0.21, vit)
-    if (Math.abs(x) > 1) for (let i = 0; i < 4; i++) klots(0.04, 0.85, 0.04, x - Math.sign(x) * (0.14 + i * 0.15), 0.9, f + 1.8, vit)
-  }
-  klots(1.25, 2.3, 0.1, 0, 1.55, f + 0.05, vit)
-  klots(1, 2.1, 0.14, 0, 1.5, f + 0.06, '#2f4a3c')
-  klots(0.55, 0.7, 0.16, 0, 1.95, f + 0.06, '#16202a')
-  klots(0.14, 0.3, 0.16, 0.95, 2, f + 0.1, '#2a2c2e')
-  for (const e of [1, -1]) delar.push(fargad(new THREE.BoxGeometry(2, 0.1, 2.3).rotateZ(-e * 0.42).translate(e * 0.88, 3.15, f + 1.05), '#3a3d42').applyMatrix4(m))
-  // Altan med räcke och utemöbler på baksidan, där tomten ligger högre
-  const bak = new THREE.Vector3(2, 0, -f - 1.6).applyMatrix4(m)
-  m.setPosition(cx, T.hojd(bak.x, bak.z) + HOJD_TROTTOAR, cz)
-  klots(6, 0.35, 3.2, 2, 0.2, -f - 1.6, '#a58a68')
-  for (let i = 0; i <= 20; i++) klots(0.05, 0.8, 0.05, -1 + i * 0.3, 0.75, -f - 3.15, vit)
-  klots(6, 0.08, 0.1, 2, 1.18, -f - 3.15, vit)
-  klots(1.6, 0.06, 0.85, 2.4, 1.1, -f - 1.6, '#6b5a48')
-  for (const x of [1.9, 2.9]) for (const z of [-0.8, 0.8]) klots(0.45, 0.5, 0.45, x, 0.62, -f - 1.6 + z, '#59605e')
-  const fram = new THREE.Vector3(0, 0, f + 7).applyMatrix4(m)
-  m.setPosition(cx, T.hojd(fram.x, fram.z) + HOJD_TROTTOAR, cz)
-  // Häck mot gatan, brevlåda och flaggstång
-  const hack = delat('hack', () => new THREE.MeshStandardMaterial({ map: tex.foto('gras.jpg'), color: '#7f9a55', roughness: 1 }))
-  for (const [x, w] of [[-5.2, 6], [5.2, 6]]) {
-    // Knölig form, så att häcken inte ser ut som en låda
-    const h = new THREE.BoxGeometry(w, 1.5, 0.8, 30, 7, 5)
-    const [hp, hu] = [h.getAttribute('position'), h.getAttribute('uv')]
-    for (let i = 0; i < hp.count; i++) {
-      const [a, b, c] = [hp.getX(i), hp.getY(i), hp.getZ(i)]
-      const k = Math.sin(a * 7.1 + b * 3) * Math.sin(b * 8.3 + c * 5) * 0.05 + Math.sin(a * 17 + c * 13 + b * 11) * 0.03
-      const rund = b > 0.6 ? 0.86 : 1
-      hp.setXYZ(i, a + k, b + k, c * rund + k * (c < 0 ? -1 : 1) * 1.4)
-      hu.setXY(i, (a + c) / 1.6, (b + c) / 1.6)
-    }
-    h.computeVertexNormals()
-    visa(h.translate(x, 0.45, f + 7).applyMatrix4(m), hack, true)
-    const q = new THREE.Vector3(x, 0, f + 7).applyMatrix4(m)
-    lada(q.x, T.hojd(q.x, q.z) + 0.6, q.z, w / 2, 0.7, 0.4, v)
-  }
-  klots(0.07, 1.1, 0.07, -1.7, 0.5, f + 7.2, '#55595a')
-  klots(0.4, 0.34, 0.26, -1.7, 1.15, f + 7.2, '#a22c22')
-  const st = new THREE.Vector3(-5.5, 0, f + 4.2).applyMatrix4(m)
-  const sy = T.hojd(st.x, st.z)
-  delar.push(fargad(new THREE.CylinderGeometry(0.035, 0.07, 9, 10).translate(st.x, sy + 4.5, st.z), vit), fargad(new THREE.SphereGeometry(0.09, 10, 8).translate(st.x, sy + 9.05, st.z), '#d2a73a'))
-  lada(st.x, sy + 2, st.z, 0.07, 2, 0.07, 0)
-  // Vimpel i blått och gult
-  const vimpel = new THREE.PlaneGeometry(3.2, 0.42, 16, 1)
-  const p = vimpel.getAttribute('position')
-  for (let i = 0; i < p.count; i++) {
-    const t = (p.getX(i) + 1.6) / 3.2
-    p.setXYZ(i, t * 1.5, p.getY(i) * (1 - t * 0.85) - t * 2.3, Math.sin(t * 7) * 0.16)
-  }
-  const blatt = vimpel.toNonIndexed()
-  const [a, g] = [new THREE.Color('#1c5fa8'), new THREE.Color('#e9bd2a')]
-  blatt.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: blatt.getAttribute('position').count }, (_, i) => { const c = Math.floor(i / 6) % 16 < 5 ? a : i % 6 < 3 ? a : g; return [c.r, c.g, c.b] }).flat(), 3))
-  blatt.deleteAttribute('uv')
-  delar.push(blatt.translate(st.x, sy + 8.6, st.z))
-  visa(mergeGeometries(delar), malat(), true)
 }
 
 /** Idrottsplatsen: strålkastare, läktare, avbytarbänkar och klubbhus. */

@@ -1,3 +1,5 @@
+import { ersattsAvLokes, rojLokes } from './lokes'
+import { taNer } from './valtbart'
 import type RAPIER from '@dimforge/rapier3d-compat'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -160,9 +162,9 @@ gloder.userData.delad = true
 
 type Bild = 'aker' | 'stangsel'
 const bild = (namn: Bild) => delat(`bild ${namn}`, tex[namn])
-type Foto = 'asfalt' | 'plattor' | 'grus' | 'skogsmark' | 'berg'
+type Foto = 'tegel' | 'asfalt' | 'plattor' | 'grus' | 'skogsmark' | 'berg'
 /** Fotograferad yta med relief. Mobilen klarar sig utan reliefen. */
-const fotoyta = (namn: Foto, farg: string, roughness: number, relief: number, mobil: boolean, extra: THREE.MeshStandardMaterialParameters = {}) =>
+export const fotoyta = (namn: Foto, farg: string, roughness: number, relief: number, mobil: boolean, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({
     map: delat(`foto ${namn}`, () => tex.foto(`${namn}.webp`)),
     normalMap: mobil ? null : delat(`relief ${namn}`, () => tex.foto(`${namn}_relief.webp`, false)),
@@ -178,6 +180,7 @@ function forbered(renderare: THREE.WebGLRenderer, mobil: boolean) {
 
 /** Bygger en ruta i små steg, så att bilden inte hackar när bilen kör in i nya områden. */
 function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIER.World, underlag: Map<number, Underlag>, miljo: Miljo): Bygge<Byggd> {
+  rojLokes(ruta)
   const grupp = new THREE.Group()
   const fast = varld.createRigidBody(R.RigidBodyDesc.fixed())
   const handtag: number[] = []
@@ -530,7 +533,10 @@ function* byggRuta(ruta: Ruta, karta: Karta, T: Terrang, R: Rapier, varld: RAPIE
       skog(kamera)
       rekvisita.uppdatera(kamera)
     },
-    slapp: rekvisita.slapp,
+    slapp() {
+      rekvisita.slapp()
+      taNer(grupp.userData.latta ?? [])
+    },
   }
 }
 
@@ -820,6 +826,7 @@ function* byggHus(ruta: Ruta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobil
   let nr = 0
   for (const hus of ruta.hus) {
     if (nr++ % 12 === 0) yield
+    if (ersattsAvLokes(hus.p[0])) continue
     const egen = egenFasad(hus)
     const h = egen ? { ...hus, ...egen } : hus
     const ringar = h.p.map(punkter)

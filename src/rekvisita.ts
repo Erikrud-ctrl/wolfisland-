@@ -1,3 +1,4 @@
+import { ersattsAvLokes, paGarden } from './lokes'
 import { horn, kopia, stallUpp, taNer, type Valtbar } from './valtbart'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -115,7 +116,7 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
       hus.get(k)!.push(p)
     }
   }
-  const friFranHus = (x: number, z: number, d: number) => (hus.get(`${Math.floor(x / RUTA)}|${Math.floor(z / RUTA)}`) ?? []).every((p) => {
+  const friFranHus = (x: number, z: number, d: number) => !paGarden(x, z) && (hus.get(`${Math.floor(x / RUTA)}|${Math.floor(z / RUTA)}`) ?? []).every((p) => {
     let inne = false
     for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
       if (p[i].z > z !== p[j].z > z && x < ((p[j].x - p[i].x) * (z - p[i].z)) / (p[j].z - p[i].z) + p[i].x) inne = !inne
@@ -204,7 +205,7 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
   const uppfart: { pos: number[]; uv: number[]; index: number[] } = { pos: [], uv: [], index: [] }
   if (!stad) for (const [nr, h] of ruta.hus.entries()) {
     if (nr % 10 === 0) yield
-    if (h.t !== 'villa' || slump(nr * 3.1 + h.s) < 0.25) continue
+    if (h.t !== 'villa' || ersattsAvLokes(h.p[0]) || slump(nr * 3.1 + h.s) < 0.25) continue
     const p = punkter(h.p[0])
     const c = { x: p.reduce((a, q) => a + q.x, 0) / p.length, z: p.reduce((a, q) => a + q.z, 0) / p.length }
     if (!iRuta(c.x, c.z)) continue

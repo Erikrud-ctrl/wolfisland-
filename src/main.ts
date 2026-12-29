@@ -56,7 +56,7 @@ type Ort = 'trollhattan' | 'vargon'
 /** Var man börjar: ungefärlig plats, gatan där, färdriktning och startsidans kameraplats och mål */
 const ORTER: Record<Ort, { namn: string; nara: [number, number]; gata: string; riktning: number; vy: [number, number, number, number] }> = {
   trollhattan: { namn: 'Trollhättan', nara: [-40, 330], gata: 'Strandgatan', riktning: Math.PI, vy: [-168, -168, -134, -224] },
-  vargon: { namn: 'Vargön', nara: [6935, -7974], gata: 'Lokes väg', riktning: Math.PI / 2, vy: [6905, -7962, 6941, -7992] },
+  vargon: { namn: 'Vargön', nara: [6935, -7974], gata: 'Lokes väg', riktning: Math.PI / 2, vy: [6930, -7970, 6938, -7993] },
 }
 
 async function starta() {
