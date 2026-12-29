@@ -78,7 +78,7 @@ function variera(m: THREE.MeshStandardMaterial, styrka: number, vata?: { value: 
   return medLampljus(m)
 }
 
-const PUTS = ['#ecd094', '#f0e0bc', '#dfb07e', '#ddd2bd', '#e9c4a0', '#f3ead6', '#c99a74', '#e8cc9c', '#bfc6c9', '#dba288']
+const PUTS = ['#dcc08c', '#ddcfb2', '#cda27a', '#cfc5b3', '#d9b899', '#e0d8c8', '#b98d6c', '#d3ba90', '#b2b8ba', '#c79580']
 const TEGEL = ['#b06450', '#9c5546', '#caa276', '#8f5548', '#d2b48a', '#ac6c56']
 const TRA = ['#8c2f22', '#e9e4d6', '#e2c98b', '#b9c3bd', '#f1efe8', '#93a29a']
 const PLAT = ['#c9ccce', '#8f999f', '#b7b1a4', '#7c8b95']
@@ -200,11 +200,13 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
     }
   }
   const vata = { value: 0 }
-  const asfalt = variera(new THREE.MeshStandardMaterial({ map: tex.asfalt(), roughness: 0.86 }), 0.35, vata)
-  const plattor = variera(new THREE.MeshStandardMaterial({ map: tex.plattor(), roughness: 0.9 }), 0.3, vata)
-  const sten = variera(new THREE.MeshStandardMaterial({ map: tex.gatsten(), roughness: 0.9 }), 0.4, vata)
-  const torgsten = variera(new THREE.MeshStandardMaterial({ map: tex.torgsten(), roughness: 0.85 }), 0.25, vata)
-  const gras = variera(new THREE.MeshStandardMaterial({ map: tex.gras(), roughness: 1 }), 0.6, undefined, true)
+  /** Marktextur med relief. Mobilen klarar sig utan. */
+  const yta = (map: THREE.Texture, roughness: number, hojd: number) => new THREE.MeshStandardMaterial({ map, roughness, normalMap: miljo.mobil ? null : tex.reliefAv(map, hojd) })
+  const asfalt = variera(yta(tex.asfalt(), 0.86, 2.6), 0.35, vata)
+  const plattor = variera(Object.assign(yta(tex.plattor(), 0.9, 2.2), { color: new THREE.Color('#d2ccc4') }), 0.3, vata)
+  const sten = variera(yta(tex.gatsten(), 0.9, 2.6), 0.4, vata)
+  const torgsten = variera(yta(tex.torgsten(), 0.85, 2.2), 0.25, vata)
+  const gras = variera(new THREE.MeshStandardMaterial({ map: tex.foto('gras.jpg'), color: '#e6e0b4', roughness: 1 }), 0.6, undefined, true)
   const betong = new THREE.MeshStandardMaterial({ map: tex.betong(), roughness: 0.92 })
   markyta(karta.vag, HOJD_VAG, asfalt, 11, 'asfalt')
   markyta(karta.trottoar, HOJD_TROTTOAR, plattor, 5, 'sten')
@@ -241,7 +243,6 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
   }
   // Under vattenytan: följ närmaste vattennivå, forsen längs klippkanten och kanalen längs kajen
   const markunder = (d: number) => (x: number, z: number) => T.hojd(x, z) + d
-  kanter(kant, karta.kantsten, markunder(-0.04), HOJD_TROTTOAR)
   kanter(kant, karta.kaj, (x, z) => Math.min(-2, T.hojd(x, z)) - DJUP, HOJD_TROTTOAR)
   kanter(kant, karta.brokant, markunder(-0.95), HOJD_TROTTOAR + 0.02)
   const klippa = new Byggare()
@@ -251,26 +252,29 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
   visa(kant.geometri(), kantmaterial)
   // Ljus kantsten ovanpå trottoarkanten
   const topp = new Byggare()
+  kanter(topp, karta.kantsten, markunder(-0.04), HOJD_TROTTOAR + 0.014, 9.6)
   /** Ett smalt band på marken, till exempel kantsten eller målade streck. */
-  const band = (b: Byggare, l: number[], halv: number, y: number) => {
+  const band = (b: Byggare, l: number[], halv: number, y: number, inat = 0) => {
     const p = punkter(l)
+    let s = 0
     for (let i = 0; i + 1 < p.length; i++) {
       const L = Math.hypot(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z)
       if (L < 0.05) continue
       const nx = ((p[i + 1].z - p[i].z) / L) * halv
       const nz = (-(p[i + 1].x - p[i].x) / L) * halv
-      const q = T.langs(p[i].x, p[i].z, p[i + 1].x, p[i + 1].z)
+      const q = T.langs(p[i].x - nx * inat, p[i].z - nz * inat, p[i + 1].x - nx * inat, p[i + 1].z - nz * inat)
       for (let k = 0; k + 1 < q.length; k++) {
         const [ax, az] = q[k]
         const [bx, bz] = q[k + 1]
         const [ya, yb] = [T.hojd(ax, az) + y, T.hojd(bx, bz) + y]
-        const l2 = Math.hypot(bx - ax, bz - az) / 2.4
-        b.fyr([[bx - nx, yb, bz - nz], [bx + nx, yb, bz + nz], [ax + nx, ya, az + nz], [ax - nx, ya, az - nz]], [0, 1, 0], [[0, l2], [0.1, l2], [0.1, 0], [0, 0]])
+        const s2 = s + Math.hypot(bx - ax, bz - az) / 9.6
+        b.fyr([[bx - nx, yb, bz - nz], [bx + nx, yb, bz + nz], [ax + nx, ya, az + nz], [ax - nx, ya, az - nz]], [0, 1, 0], [[s2, 0], [s2, 0.9], [s, 0.9], [s, 0]])
+        s = s2
       }
     }
   }
-  for (const l of karta.kantsten) band(topp, l, 0.24, HOJD_TROTTOAR + 0.014)
-  const toppmaterial = medLampljus(new THREE.MeshStandardMaterial({ map: betong.map, color: '#f7ecda', roughness: 0.85, side: THREE.DoubleSide }))
+  for (const l of karta.kantsten) band(topp, l, 0.16, HOJD_TROTTOAR + 0.014, 0.94)
+  const toppmaterial = medLampljus(new THREE.MeshStandardMaterial({ map: tex.kantsten(), roughness: 0.85, side: THREE.DoubleSide }))
   visa(topp.geometri(), toppmaterial)
 
   // --- Vatten --------------------------------------------------------------
@@ -324,10 +328,22 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
       mark.fyr(p.map(([a, b]) => [a, T.hojd(a, b) + Y, b]), [0, 1, 0], p.map(() => [0, 0])),
     )
   }
-  visa(mark.geometri(), new THREE.MeshStandardMaterial({ color: '#d4d4cd', roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  const farg = medLampljus(new THREE.MeshStandardMaterial({ color: '#c9c9c2', roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  const farglampa = farg.onBeforeCompile
+  farg.onBeforeCompile = (s, r) => {
+    farglampa.call(farg, s, r)
+    // Färgen vänder alltid uppåt och är sliten av däcken, så att asfalten syns igenom
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 sl = vLampP.xz;
+        float sli = fract(sin(dot(floor(sl * 24.0), vec2(12.9898, 78.233))) * 43758.5453) * 0.5 + fract(sin(dot(floor(sl * 7.0), vec2(39.3, 11.1))) * 24634.63) * 0.5;
+        diffuseColor.rgb *= mix(0.4, 1.0, smoothstep(0.12, 0.34, sli)) * (0.86 + 0.14 * sin(sl.x * 1.3 + 2.0 * sin(sl.y * 0.9)));`)
+  }
+  visa(mark.geometri(), farg)
 
   const fasader = byggHus(karta, T, visa, lada, miljo)
-  byggTrad(karta, T, grupp, lada, miljo.mobil)
+  const trad = byggTrad(karta, T, grupp, lada, miljo.mobil)
   const lyktor = byggLyktor(karta, T, grupp, lada, miljo.natt)
   const rekvisita = byggRekvisita(karta, T, grupp, lada, miljo.mobil)
   const landmarken = byggLandmarken(karta, T, grupp, lada, miljo)
@@ -462,6 +478,7 @@ export function byggVarld(karta: Karta, R: Rapier, varld: RAPIER.World, miljo: {
       fors.uppdatera(dt, kamera)
       lyktor.uppdatera(kamera, T)
       landmarken.uppdatera(dt)
+      trad(kamera)
       rekvisita.uppdatera(kamera)
     },
     ljussatt(l) {
@@ -605,7 +622,11 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
     const egen = egenFasad(hus)
     const h = egen ? { ...hus, ...egen } : hus
     const ringar = h.p.map(punkter)
-    markniva = Math.min(...ringar[0].map((p) => T.hojd(p.x, p.z))) - 0.1
+    // I en slänt räknas höjden från den övre sidan, och en hög grund når ned till den nedre
+    const nivaer = ringar[0].map((p) => T.hojd(p.x, p.z))
+    const lagst = Math.min(...nivaer) - 0.1
+    markniva = Math.max(lagst, Math.max(...nivaer) - 1.6)
+    const grund = markniva - lagst
     const ytter = ringar[0]
     const { x: mx, z: mz } = ytter[0]
     const ljus = 0.9 + ((h.s * 31) % 1) * 0.16
@@ -630,6 +651,22 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
         if (L < 0.05) continue
         const n = [-(c.z - a.z) / L, 0, (c.x - a.x) / L]
         under.fyr([[a.x, h.h - 0.25, a.z], [c.x, h.h - 0.25, c.z], [c.x, h.h, c.z], [a.x, h.h, a.z]], n, [[0, 0], [0.05, 0], [0.05, 0.05], [0, 0.05]], f)
+      }
+      // Stolpar en bit in från hörnen
+      const [cx, cz] = [ytter.reduce((s, p) => s + p.x, 0) / ytter.length, ytter.reduce((s, p) => s + p.z, 0) / ytter.length]
+      const satta: number[][] = []
+      const fs = new THREE.Color('#6f7476')
+      for (const p of ytter) {
+        const L = Math.hypot(cx - p.x, cz - p.z) || 1
+        const [x, z] = [p.x + ((cx - p.x) / L) * 0.4, p.z + ((cz - p.z) / L) * 0.4]
+        if (satta.some(([a, c]) => Math.hypot(a - x, c - z) < 2)) continue
+        satta.push([x, z])
+        const r = 0.07
+        for (const [nx, nz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const [ax, az, bx, bz] = [x + nx * r + nz * r, z + nz * r - nx * r, x + nx * r - nz * r, z + nz * r + nx * r]
+          under.fyr([[bx, -0.3 - grund, bz], [ax, -0.3 - grund, az], [ax, h.h - 0.2, az], [bx, h.h - 0.2, bz]], [nx, 0, nz], [[0, 0], [0.05, 0], [0.05, 0.05], [0, 0.05]], fs)
+        }
+        if (h.k) lada(x, h.h / 2 + markniva, z, 0.08, h.h / 2, 0.08, 0)
       }
       continue
     }
@@ -658,6 +695,7 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
         const u1 = fack ? u0 + fack / 4 : L / 2 / 14
         const vagg = (sort: string, y0: number, y1: number, v0: number, v1: number, f: THREE.Color) =>
           hamta(sort, mx, mz).fyr([[a.x, y0, a.z], [b.x, y0, b.z], [b.x, y1, b.z], [a.x, y1, a.z]], n, [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], f)
+        if (grund > 0.05) vagg('slat', -grund, 0, 0, grund / 6, new THREE.Color('#8f8a82'))
         if (butik) {
           vagg(botten, 0, vaning, i % 2 && botten === 'butik' ? 0.5 : 0, i % 2 && botten === 'butik' ? 1 : 0.5, farg.clone().lerp(new THREE.Color('#fff6e6'), 0.45))
           if (L > 1) lister.push([a, b, n, vaning])
@@ -667,7 +705,7 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
         if (h.k && L > 0.25) {
           const cx = (a.x + b.x) / 2 - n[0] * 0.3
           const cz = (a.z + b.z) / 2 - n[2] * 0.3
-          lada(cx, markniva + h.h / 2, cz, L / 2, h.h / 2 + 0.5, 0.3, Math.atan2(-(b.z - a.z), b.x - a.x))
+          lada(cx, markniva + (h.h - grund) / 2, cz, L / 2, (h.h + grund) / 2 + 0.5, 0.3, Math.atan2(-(b.z - a.z), b.x - a.x))
         }
       }
     }
@@ -761,30 +799,32 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
     pannor: new THREE.MeshStandardMaterial({ map: tex.takpannor(), vertexColors: true, roughness: 0.8 }),
   }
   for (const sort of [...tex.FASADER, 'kupa'] as const) {
-    const { karta: map, grovhet } = sort === 'kupa' ? tex.takkupa() : tex.fasad(sort, !miljo.mobil)
-    const m = new THREE.MeshStandardMaterial({ map, roughnessMap: grovhet, vertexColors: true, roughness: 0.92 })
+    const { karta: map, grovhet, relief: normalMap } = sort === 'kupa' ? { ...tex.takkupa(), relief: null } : tex.fasad(sort, !miljo.mobil)
+    const m = new THREE.MeshStandardMaterial({ map, roughnessMap: grovhet, normalMap, vertexColors: true, roughness: 0.92 })
     const andel = { butik: 0.88, valv: 0.5, kontor: 0.42, glasvagg: 0.55, kraftverk: 0.75, gotik: 0.9, plat: 0.2, kupa: 0.4 }[sort as string] ?? 0.45
-    const rutnat = sort === 'kupa' ? '1.0, 1.0' : '4.0, 2.0'
+    const val: Record<string, string> = {
+      RUTNAT: sort === 'kupa' ? '1.0, 1.0' : '4.0, 2.0',
+      ANDEL: andel.toFixed(2),
+      MORKER: sort === 'butik' ? '0.06' : '0.012',
+      DJUPET: sort === 'butik' ? '4.5' : '3.4',
+      HYLLOR: sort === 'butik' ? HYLLOR : MOBLER,
+      FRAMFOR: sort === 'butik' ? VAROR : GARDIN,
+    }
     m.onBeforeCompile = (s) => {
       s.uniforms.fonster = fonster
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fonster;').replace(
-        '#include <emissivemap_fragment>',
-        `#include <emissivemap_fragment>
-         if (fonster > 0.0) {
-           // Varje fönster har ett eget slumptal som avgör om det är tänt och i vilken ton
-           vec2 cell = floor(vRoughnessMapUv * vec2(${rutnat}) + 0.001);
-           float t1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
-           float t2 = fract(t1 * 57.31);
-           float glasyta = 1.0 - smoothstep(0.3, 0.7, texelRoughness.g);
-           // Varmt ljus i de flesta rum, svalare vitt i några
-           vec3 ton = t2 < 0.72 ? mix(vec3(1.0, 0.72, 0.36), vec3(1.0, 0.86, 0.6), t2 * 1.3) : vec3(0.86, 0.93, 1.0);
-           vec2 fu = fract(vRoughnessMapUv * vec2(${rutnat}));
-           float gardin = 0.72 + 0.28 * smoothstep(0.02, 0.0, abs(fu.x - 0.5) - 0.12 - 0.05 * fract(t1 * 91.0));
-           float inne = gardin * (0.72 + 0.28 * smoothstep(0.2, 0.75, fu.y));
-           totalEmissiveRadiance += glasyta * step(1.0 - ${andel.toFixed(2)}, t1) * ton * inne * (0.42 + fract(t1 * 13.0) * 0.34) * fonster;
-           totalEmissiveRadiance += texelRoughness.r * vec3(1.0, 0.9, 0.72) * 0.9 * fonster;
-         }`,
-      )
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float fonster;')
+        // Väder och smuts: fläckar, rinningar och en mörkare fot mot trottoaren
+        .replace('#include <color_fragment>', `#include <color_fragment>
+         {
+           vec2 vp = vec2(vLampP.x + vLampP.z, vLampP.y);
+           float fl = 0.5 + 0.25 * sin(vp.x * 0.71 + 2.3 * sin(vp.y * 0.43)) + 0.25 * sin(vp.y * 0.97 + 1.9 * sin(vp.x * 0.37));
+           float rinn = 0.5 + 0.5 * sin(vp.x * 5.3 + 3.0 * sin(vp.x * 1.7) + 0.6 * sin(vp.y * 0.8));
+           float fot = vLampP.y - texture2D(lampmark, (vLampP.xz - lampram.xy) / lampram.zw).r;
+           diffuseColor.rgb *= 0.8 + 0.2 * fl - 0.07 * rinn * rinn;
+           diffuseColor.rgb *= mix(vec3(0.58, 0.55, 0.52), vec3(1.0), smoothstep(-0.1, 1.3, fot + 0.35 * fl));
+         }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${RUM.replace(/RUTNAT|ANDEL|MORKER|DJUPET|HYLLOR|FRAMFOR/g, (k) => val[k])}`)
     }
     material[sort] = m
   }
@@ -793,43 +833,121 @@ function byggHus(karta: Karta, T: Terrang, visa: Visa, lada: Lada, miljo: { mobi
   return fonster
 }
 
+// Butikens väggar är hyllor med varor, lägenhetens har tavlor och möbler
+const HYLLOR = `vec2 h = v * vec2(15.0, 6.0); vec2 hc = floor(h); vec2 hf = fract(h);
+             float a = fract(sin(dot(hc + cell * 7.0, vec2(41.3, 289.1))) * 43758.5453);
+             vec3 vara = vec3(0.4, 0.34, 0.27) + 0.17 * cos(6.2831 * (a * 3.0 + vec3(0.0, 0.25, 0.42)));
+             rum = hf.y < 0.1 ? vec3(0.5, 0.36, 0.22) : mix(vagg * 0.3, vara, step(hf.y, 0.45 + a * 0.45) * step(0.08, hf.x) * step(hf.x, 0.92));`
+const MOBLER = `float a = fract(t1 * 311.0 + (t == tt.z ? 0.0 : 0.37));
+             float ramx = abs(v.x - 0.3 - a * 0.4), ramy = abs(v.y - 0.62);
+             if (ramx < 0.13 && ramy < 0.12) rum = ramx > 0.115 || ramy > 0.1 ? vec3(0.16, 0.1, 0.06) : mix(vec3(0.3, 0.42, 0.5), vec3(0.75, 0.55, 0.35), fract(a * 7.0));
+             else if (v.y < 0.22 + 0.16 * step(0.5, fract(a * 5.0 + floor(v.x * 3.0) * 0.41))) rum = mix(vec3(0.3, 0.18, 0.1), vec3(0.42, 0.44, 0.48), fract(a * 3.0));`
+const GARDIN = `float fall = 0.86 + 0.14 * sin(fu.x * 190.0);
+           float dra = 0.13 + 0.16 * fract(t1 * 91.0);
+           float tyg = max(step(fu.x, 0.31 + dra * 0.45), step(0.69 - dra * 0.45, fu.x)) * step(0.3, t2);
+           rum = mix(rum, vec3(0.92, 0.84, 0.72) * fall * 0.95, tyg * 0.8);`
+const VAROR = `vec2 sk = vec2(fu.x + d.x * 0.5 / d.z * 0.2, fu.y + d.y * 0.5 / d.z * 0.2);
+           float sc = floor(sk.x * 11.0), sa = fract(sin(sc * 17.3 + cell.x * 5.1 + cell.y * 31.0) * 43758.5453);
+           float sx = abs(fract(sk.x * 11.0) - 0.5);
+           if (sk.y < 0.13 + sa * 0.2 && sx < 0.4) rum = (vec3(0.5, 0.42, 0.34) + 0.24 * cos(6.2831 * (sa * 2.0 + vec3(0.0, 0.2, 0.36)))) * (1.25 - sx);
+           if (sk.y < 0.13) rum = vec3(0.55, 0.42, 0.3);`
+/** Rummet innanför varje fönster. Väggar, golv, tak och möbler räknas ut ur blickens riktning. */
+const RUM = `         // Bakom rutan finns ett rum: följ blicken in till vägg, golv eller tak
+         float glasyta = 1.0 - smoothstep(0.3, 0.7, texelRoughness.g);
+         if (glasyta > 0.01) {
+           vec2 rn = vRoughnessMapUv * vec2(RUTNAT);
+           vec2 cell = floor(rn + 0.001);
+           vec2 fu = fract(rn);
+           float t1 = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+           float t2 = fract(t1 * 57.31), t3 = fract(t1 * 191.7);
+           vec3 nw = inverseTransformDirection(normalize(vNormal), viewMatrix);
+           vec3 tw = normalize(cross(vec3(0.0, 1.0, 0.0), nw) + vec3(0.00001));
+           float langs = dot(vLampP, tw);
+           float vand = dFdx(rn.x) * dFdx(langs) + dFdy(rn.x) * dFdy(langs) < 0.0 ? -1.0 : 1.0;
+           vec3 blick = normalize(vLampP - cameraPosition);
+           vec3 d = vec3(dot(blick, tw) * vand, blick.y, max(-dot(blick, nw), 0.03)) / vec3(3.1, 3.1, DJUPET);
+           vec3 tt = vec3((d.x > 0.0 ? 1.0 - fu.x : fu.x) / max(abs(d.x), 0.0001), (d.y > 0.0 ? 1.0 - fu.y : fu.y) / max(abs(d.y), 0.0001), 1.0 / d.z);
+           float t = min(tt.x, min(tt.y, tt.z));
+           vec3 traff = vec3(fu, 0.0) + d * t;
+           vec3 vagg = t2 < 0.4 ? vec3(0.78, 0.68, 0.52) : t2 < 0.7 ? vec3(0.72, 0.74, 0.68) : vec3(0.82, 0.78, 0.74);
+           vec3 rum = vagg;
+           if (t == tt.y) rum = d.y > 0.0 ? vec3(0.95, 0.92, 0.86) : vec3(0.36, 0.23, 0.13);
+           else {
+             vec2 v = t == tt.z ? traff.xy : traff.zy;
+             HYLLOR
+           }
+           vec3 lampa = (traff - vec3(0.5, 0.96, 0.5)) * vec3(3.1, 3.1, DJUPET);
+           float sprid = 0.35 + 1.7 / (1.0 + dot(lampa, lampa) * 1.1);
+           vec3 ton = t3 < 0.72 ? mix(vec3(1.0, 0.6, 0.27), vec3(1.0, 0.78, 0.5), t3 * 1.3) : vec3(0.88, 0.95, 1.0);
+           rum *= sprid;
+           FRAMFOR
+           float tant = fonster * step(1.0 - ANDEL, t1);
+           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.155, 0.18), glasyta);
+           metalnessFactor = mix(metalnessFactor, 0.4, glasyta);
+           totalEmissiveRadiance += glasyta * rum * (tant * ton * (0.2 + t3 * 0.26) + MORKER + 0.04 * (1.0 - fonster));
+         }
+         totalEmissiveRadiance += texelRoughness.r * vec3(1.0, 0.9, 0.72) * 0.9 * fonster;`
+
+const TRADBIT = 130
 function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobil: boolean) {
-  // Kronan består av korsade lövskivor med normaler som pekar utåt, vilket ger mjuk skuggning
-  const skivor: THREE.BufferGeometry[] = []
-  const antal = mobil ? 11 : 20
-  for (let i = 0; i < antal; i++) {
-    const g = new THREE.PlaneGeometry(1.5, 1.5)
-    const y = 1 - (2 * (i + 0.5)) / antal
-    const v = i * 2.39996
-    const r = Math.sqrt(1 - y * y)
-    const d = new THREE.Vector3(Math.cos(v) * r, y, Math.sin(v) * r)
-    g.lookAt(d.clone().add(new THREE.Vector3(Math.sin(i * 7) * 0.5, Math.cos(i * 5) * 0.4, 0)))
-    g.translate(d.x * 0.52, d.y * 0.52, d.z * 0.52)
-    const p = g.getAttribute('position')
-    const n = g.getAttribute('normal')
-    const t = new THREE.Vector3()
-    for (let j = 0; j < p.count; j++) {
-      t.fromBufferAttribute(p, j).add(new THREE.Vector3(0, 0.35, 0)).normalize()
-      n.setXYZ(j, t.x, t.y, t.z)
+  // Kronan består av grenar med löv som pekar utåt. Normalerna följer kronans form, vilket ger mjuk skuggning
+  const slump = (i: number, k: number) => Math.abs((Math.sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1)
+  const utat = new THREE.Vector3(0, 1, 0)
+  const byggKrona = (antal: number) => {
+    const skivor: THREE.BufferGeometry[] = []
+    for (let i = 0; i < antal; i++) {
+      const y = 1 - (1.85 * (i + 0.5)) / antal
+      const v = i * 2.39996
+      const r = Math.sqrt(Math.max(0, 1 - y * y))
+      const d = new THREE.Vector3(Math.cos(v) * r, y, Math.sin(v) * r)
+      const s = (antal < 40 ? 1.12 : 0.78) + slump(i, 1) * 0.3
+      const g = new THREE.PlaneGeometry(s, s).translate(0, s * 0.42, 0).rotateY(slump(i, 2) * 6.28)
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(utat, d.clone().add(new THREE.Vector3(slump(i, 3) - 0.5, 0.35, slump(i, 4) - 0.5)).normalize()))
+      const inat = 0.18 + slump(i, 5) * 0.34
+      g.translate(d.x * inat, d.y * inat, d.z * inat)
+      const p = g.getAttribute('position')
+      const n = g.getAttribute('normal')
+      const farg = new Float32Array(p.count * 3)
+      const t = new THREE.Vector3()
+      for (let j = 0; j < p.count; j++) {
+        t.fromBufferAttribute(p, j)
+        // Mörkare inne i kronan och på undersidan
+        farg.fill(Math.min(1.15, 0.3 + 0.62 * t.length() + 0.22 * t.y), j * 3, j * 3 + 3)
+        t.add(new THREE.Vector3(0, 0.3, 0)).normalize()
+        n.setXYZ(j, t.x, t.y, t.z)
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(farg, 3))
+      skivor.push(g)
     }
-    skivor.push(g)
+    return mergeGeometries(skivor)
   }
-  const krona = mergeGeometries(skivor)
-  const stam = new THREE.CylinderGeometry(0.15, 0.24, 1, 7, 1, true).translate(0, 0.5, 0)
-  const lovmaterial = new THREE.MeshStandardMaterial({ map: tex.lov(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.9 })
+  // Glesare krona på håll, tätare nära kameran
+  const gles = byggKrona(24)
+  const krona = mobil ? gles : byggKrona(64)
+  const nivaer: { nara: THREE.Object3D; bort: THREE.Object3D; x: number; z: number }[] = []
+  const delar: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.13, 0.25, 1, 9, 1, true).translate(0, 0.5, 0)]
+  if (!mobil)
+    for (let i = 0; i < 5; i++) {
+      const v = i * 1.31
+      delar.push(new THREE.CylinderGeometry(0.03, 0.085, 0.75, 5, 1, true).translate(0, 0.375, 0).rotateZ(-0.75 - (i % 2) * 0.3).scale(1.6, 0.85, 1.6).rotateY(v).translate(0, 0.62 + i * 0.07, 0))
+    }
+  const stam = mergeGeometries(delar)
+  const lovmaterial = new THREE.MeshStandardMaterial({ map: tex.foto('lov.webp'), color: '#a8a896', vertexColors: true, alphaTest: 0.4, alphaToCoverage: !mobil, side: THREE.DoubleSide, roughness: 0.75 })
   // Behåll normalerna utåt även på skivornas baksidor, annars får kronan ljusa kanter
   lovmaterial.onBeforeCompile = (s) => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
   }
   medLampljus(lovmaterial)
-  const stammaterial = medLampljus(new THREE.MeshStandardMaterial({ color: '#5d4b3b', roughness: 1 }))
+  const bark = tex.foto('bark.jpg')
+  bark.repeat.set(1, 2)
+  const stammaterial = medLampljus(new THREE.MeshStandardMaterial({ map: bark, color: '#c9bba8', roughness: 1 }))
 
   const bitar = new Map<string, [number, number, number][]>()
   karta.trad.forEach(([cx, cy], i) => {
     if (mobil && i % 3 === 0 && tillKant(karta, cx / 100, -cy / 100) < 0) return
     const x = cx / 100
     const z = -cy / 100
-    const k = `${Math.floor(x / 190)}|${Math.floor(z / 190)}`
+    const k = `${Math.floor(x / TRADBIT)}|${Math.floor(z / TRADBIT)}`
     if (!bitar.has(k)) bitar.set(k, [])
     bitar.get(k)!.push([x, z, i])
   })
@@ -849,17 +967,32 @@ function byggTrad(karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, mobi
       const y = T.hojd(x, z)
       m.compose(new THREE.Vector3(x, y + hojd * 0.66, z), q, new THREE.Vector3(bredd, hojd * 0.38, bredd))
       kronor.setMatrixAt(j, m)
-      f.setHSL(0.26 + ((a * 13) % 1) * 0.06, 0.24, 0.36 + ((a * 5) % 1) * 0.16)
+      f.setHSL(0.13 + ((a * 13) % 1) * 0.08, 0.18, 0.4 + ((a * 5) % 1) * 0.14)
       kronor.setColorAt(j, f)
       m.compose(new THREE.Vector3(x, y - 0.2, z), q, new THREE.Vector3(1 + a * 0.6, hojd * 0.6, 1 + a * 0.6))
       stammar.setMatrixAt(j, m)
       if (tillKant(karta, x, z) > 0) lada(x, y + 2, z, 0.17, 2, 0.17, 0)
     })
-    for (const n of [kronor, stammar]) {
+    const alla = [kronor, stammar]
+    if (!mobil) {
+      const enkla = new THREE.InstancedMesh(gles, lovmaterial, lista.length)
+      enkla.instanceMatrix = kronor.instanceMatrix
+      enkla.instanceColor = kronor.instanceColor
+      alla.push(enkla)
+      const mitt = lista.reduce((s, p) => [s[0] + p[0] / lista.length, s[1] + p[1] / lista.length], [0, 0])
+      nivaer.push({ nara: kronor, bort: enkla, x: mitt[0], z: mitt[1] })
+    }
+    for (const n of alla) {
       n.castShadow = true
       n.receiveShadow = n === stammar
       n.computeBoundingSphere()
       grupp.add(n)
+    }
+  }
+  return (k: THREE.Vector3) => {
+    for (const t of nivaer) {
+      t.nara.visible = Math.hypot(t.x - k.x, t.z - k.z) < TRADBIT * 0.7 + 45
+      t.bort.visible = !t.nara.visible
     }
   }
 }

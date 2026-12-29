@@ -32,7 +32,7 @@ export interface Ljussattning {
 
 export const TIDER: Record<Tid, Ljussattning> = {
   dag: {
-    namn: 'Dag', klocka: 13 * 60 + 20, hojd: 38, vader: 148, farg: '#fff0d8', styrka: 4.3, miljo: 0.75, exponering: 0.92,
+    namn: 'Dag', klocka: 13 * 60 + 20, hojd: 38, vader: 148, farg: '#fff0d8', styrka: 4.3, miljo: 0.75, exponering: 1.02,
     himmel: [['#2f74d0', 0.72], ['#6fabe4', 0.9], ['#bcd6ea', 0.98], ['#e6e9e6', 1.05]], moln: [['#ffffff', 1.05], ['#fff7e8', 1.15], ['#a4b4c8', 0.95]], molnighet: 0.4, stjarnor: 0,
     dimma: '#b9d0e2', dimtathet: 0.0005, vata: 0, fonster: 0, fyllnad: 0.95, lampor: 0, stralkastare: 0, bloom: 0.05, ton: [0.98, 1.04, 0.22],
   },
@@ -42,9 +42,9 @@ export const TIDER: Record<Tid, Ljussattning> = {
     dimma: '#cfae9c', dimtathet: 0.0007, vata: 0.12, fonster: 0.35, fyllnad: 0.95, lampor: 0, stralkastare: 0.5, bloom: 0.1, ton: [0.92, 1.04, 0.28],
   },
   kvall: {
-    namn: 'Kväll', klocka: 21 * 60 + 50, hojd: 24, vader: 236, farg: '#8aa4f2', styrka: 0.55, miljo: 1.0, exponering: 1.5,
+    namn: 'Kväll', klocka: 21 * 60 + 50, hojd: 24, vader: 236, farg: '#8aa4f2', styrka: 0.55, miljo: 1.0, exponering: 1.38,
     himmel: [['#0b3f9c', 0.4], ['#1a63c4', 0.5], ['#4a88cc', 0.56], ['#f0a878', 0.72]], moln: [['#3f74b8', 0.46], ['#a88fa8', 0.6], ['#173a74', 0.4]], molnighet: 0.38, stjarnor: 0.15,
-    dimma: '#2c5590', dimtathet: 0.0007, vata: 0.22, fonster: 1, fyllnad: 0.7, lampor: 1.15, stralkastare: 1, bloom: 0.12, ton: [1.0, 1.06, 0.3],
+    dimma: '#2c5590', dimtathet: 0.0007, vata: 0.22, fonster: 1, fyllnad: 0.7, lampor: 1.15, stralkastare: 1, bloom: 0.12, ton: [0.86, 1.08, 0.34],
   },
   natt: {
     namn: 'Natt', klocka: 23 * 60 + 55, hojd: 40, vader: 200, farg: '#8fb0ff', styrka: 0.3, miljo: 0.95, exponering: 1.6,
@@ -169,6 +169,15 @@ export class Ljus {
   }
 }
 
+const SPEGELKOD = `#include <lights_fragment_maps>
+  #ifdef USE_CLEARCOAT
+    if (spegelpa > 0.5) {
+      vec3 sr = inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix);
+      clearcoatRadiance = min(textureLod(spegelkub, sr, 1.1).rgb, vec3(6.0));
+      radiance = min(textureLod(spegelkub, sr, 3.6).rgb, vec3(4.0));
+    }
+  #endif`
+
 // --- Gatlyktornas sken -------------------------------------------------------------
 
 /**
@@ -219,12 +228,56 @@ export function byggLampkarta(karta: Karta, T: Terrang, extra: [number, number][
   lampljus.mark.value = m
 }
 
+/** Det som speglar sig i lack och glas: omgivningen filmad från bilen, en sida i taget. */
+export const spegel = { kub: { value: null as THREE.CubeTexture | null }, pa: { value: 0 } }
+
+export class Spegling {
+  private mal = new THREE.WebGLCubeRenderTarget(192, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
+  private kam = new THREE.CubeCamera(0.4, 260, this.mal)
+  private sida = 0
+  private varv = 0
+  private bild = 0
+
+  constructor(renderare: THREE.WebGLRenderer) {
+    this.kam.coordinateSystem = renderare.coordinateSystem
+    this.kam.updateCoordinateSystem()
+    spegel.kub.value = this.mal.texture
+  }
+
+  /** Allt behöver ritas om, till exempel när ljuset byts */
+  om() {
+    this.varv = 0
+  }
+
+  uppdatera(r: THREE.WebGLRenderer, scen: THREE.Scene, p: THREE.Vector3) {
+    // Varannan bild räcker
+    if (this.varv && ++this.bild % 2) return
+    const forra = r.getRenderTarget()
+    const skugga = r.shadowMap.autoUpdate
+    r.shadowMap.autoUpdate = false
+    spegel.pa.value = 0
+    for (let i = this.varv ? 1 : 6; i > 0; i--) {
+      this.kam.position.set(p.x, p.y + 0.95, p.z)
+      this.kam.updateMatrixWorld()
+      this.mal.texture.generateMipmaps = this.sida === 5
+      r.setRenderTarget(this.mal, this.sida)
+      r.clear()
+      r.render(scen, this.kam.children[this.sida] as THREE.PerspectiveCamera)
+      this.sida = (this.sida + 1) % 6
+    }
+    this.varv = 1
+    spegel.pa.value = 1
+    r.shadowMap.autoUpdate = skugga
+    r.setRenderTarget(forra)
+  }
+}
+
 /** Kopplar in gatlyktornas sken i ett material. */
 export function medLampljus<M extends THREE.Material>(m: M): M {
   const forra = m.onBeforeCompile
   m.onBeforeCompile = (s, r) => {
     forra.call(m, s, r)
-    Object.assign(s.uniforms, { lampkarta: lampljus.karta, lampmark: lampljus.mark, lampram: lampljus.ram, lampstyrka: lampljus.styrka })
+    Object.assign(s.uniforms, { lampkarta: lampljus.karta, lampmark: lampljus.mark, lampram: lampljus.ram, lampstyrka: lampljus.styrka, spegelkub: spegel.kub, spegelpa: spegel.pa })
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLampP;').replace(
       '#include <project_vertex>',
       `#include <project_vertex>
@@ -235,7 +288,8 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
        vLampP = (modelMatrix * lampP).xyz;`,
     )
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vLampP; uniform sampler2D lampkarta; uniform sampler2D lampmark; uniform vec4 lampram; uniform float lampstyrka;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLampP; uniform sampler2D lampkarta; uniform sampler2D lampmark; uniform vec4 lampram; uniform float lampstyrka; uniform samplerCube spegelkub; uniform float spegelpa;')
+      .replace('#include <lights_fragment_maps>', SPEGELKOD)
       .replace(
         '#include <opaque_fragment>',
         `if (lampstyrka > 0.0) {
@@ -243,16 +297,28 @@ export function medLampljus<M extends THREE.Material>(m: M): M {
            float over = vLampP.y - texture2D(lampmark, lampuv).r;
            vec3 nv = inverseTransformDirection(normal, viewMatrix);
            float sken = texture2D(lampkarta, lampuv).r * smoothstep(19.0, 4.0, over) * mix(0.62, 1.0, max(nv.y, 0.0));
+           #ifdef USE_NORMALMAP
+             // Ljuset kommer från närmaste lykta, så reliefen i ytan får en ljus och en mörk sida
+             vec2 mot = vec2(texture2D(lampkarta, lampuv + vec2(3.0 / lampram.z, 0.0)).r, texture2D(lampkarta, lampuv + vec2(0.0, 3.0 / lampram.w)).r) - texture2D(lampkarta, lampuv).r;
+             vec3 lyktrikt = normalize(vec3(mot.x * 14.0, 0.75, mot.y * 14.0) + 0.0001);
+             vec3 slat = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
+             sken *= clamp(1.0 + 1.5 * dot(nv - slat, lyktrikt), 0.35, 1.7);
+             vec3 halv = normalize(lyktrikt - normalize(vLampP - cameraPosition));
+             outgoingLight += vec3(1.0, 0.76, 0.5) * sken * lampstyrka * 0.35 * pow(max(dot(nv, halv), 0.0), 38.0) * (1.0 - roughnessFactor * 0.75);
+           #endif
            #ifdef USE_CLEARCOAT
              // Blank lack: skenet kommer ovanifrån och lamporna speglar sig i plåten
              sken *= mix(0.3, 1.0, smoothstep(-0.25, 0.95, nv.y));
              vec3 rv = reflect(normalize(vLampP - cameraPosition), nv);
              float bl = smoothstep(0.80, 0.96, dot(rv, normalize(vec3(0.35, 0.8, 0.45)))) + 0.7 * smoothstep(0.86, 0.97, dot(rv, normalize(vec3(-0.6, 0.62, -0.3))));
-             outgoingLight += vec3(1.0, 0.8, 0.56) * bl * min(sken, 0.8) * lampstyrka * 0.2;
+             outgoingLight += vec3(1.0, 0.8, 0.56) * bl * min(sken, 0.8) * lampstyrka * 0.05;
            #endif
            outgoingLight += diffuseColor.rgb * vec3(1.0, 0.76, 0.5) * min(sken, 0.95) * lampstyrka * 1.15;
          }
-         #include <opaque_fragment>`,
+         #include <opaque_fragment>
+         #ifdef GLASRUTA
+           gl_FragColor.a = clamp(opacity + max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)) * 1.1, 0.0, 1.0);
+         #endif`,
       )
   }
   const nyckel = m.customProgramCacheKey.bind(m)

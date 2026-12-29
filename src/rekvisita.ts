@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BILAR } from './bilar'
-import { byggParkerad } from './bilkaross'
+import { brunnar, overgang } from './texturer'
+import { byggParkerad, markskugga } from './bilkaross'
 import { HOJD_TROTTOAR, HOJD_VAG, punkter, tillKant, vattenniva, type Karta } from './karta'
 import { medLampljus } from './ljus'
 import type { Terrang } from './terrang'
@@ -10,7 +11,7 @@ type Lada = (cx: number, cy: number, cz: number, hx: number, hy: number, hz: num
 
 interface Bit { ax: number; az: number; bx: number; bz: number; b: number; g: number }
 
-const BILFARG = ['#1a1c1f', '#8d9296', '#c9ccca', '#e4e4df', '#5c6266', '#7d1c1c', '#1d3a6e', '#2f4a3a', '#a08e6c', '#23344a', '#b8bcbe', '#40464b']
+const BILFARG = ['#1a1c1f', '#8d9296', '#b9bcba', '#c9c9c3', '#5c6266', '#7d1c1c', '#1d3a6e', '#2f4a3a', '#a08e6c', '#23344a', '#b8bcbe', '#40464b']
 
 /** Slumptal som alltid blir likadana för samma plats. */
 const slump = (n: number) => {
@@ -136,23 +137,77 @@ export function byggRekvisita(karta: Karta, T: Terrang, grupp: THREE.Group, lada
       langs += L
     }
   })
-  const lack = medLampljus(new THREE.MeshPhysicalMaterial({ metalness: 0.25, roughness: 0.42, clearcoat: mobil ? 0 : 1, clearcoatRoughness: 0.05 }))
+  const lack = medLampljus(new THREE.MeshPhysicalMaterial({ metalness: 0.5, roughness: 0.38, clearcoat: mobil ? 0 : 1, clearcoatRoughness: 0.05 }))
   const ovrigt = medLampljus(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 }))
+  const rutglas = medLampljus(new THREE.MeshPhysicalMaterial({ color: '#0b0f12', roughness: 0.08, clearcoat: mobil ? 0 : 1, clearcoatRoughness: 0.01 }))
+  // Varje bil vet var den ligger i de grova näten, så att den kan bytas mot en fin variant på nära håll
+  const grova = new Map<Plats, [THREE.InstancedMesh, number][]>()
+  const fina: { platser: Plats[]; nat: THREE.InstancedMesh[]; visas: Plats[] }[] = []
+  const NARA = 2
   sorter.forEach((m, n) => {
-    const { plat, resten } = byggParkerad(m, mobil)
-    iRutor(platser[n], mobil ? 170 : 300, (lista) =>
-      ([[plat, lack], [resten, ovrigt]] as const).map(([g, mat]) => {
+    const { plat, resten, rutor: glasytor } = byggParkerad(m, mobil)
+    const sk = markskugga(m)
+    iRutor(platser[n], mobil ? 150 : 210, (lista) =>
+      ([[plat, lack], [glasytor, rutglas], [resten, ovrigt], [sk.geometry, sk.material as THREE.Material]] as const).map(([g, mat]) => {
         const nt = new THREE.InstancedMesh(g, mat, lista.length)
         lista.forEach((p, i) => {
           nt.setMatrixAt(i, p.m)
           if (mat === lack) nt.setColorAt(i, p.f)
+          if (mat !== sk.material) grova.set(p, [...(grova.get(p) ?? []), [nt, i]])
         })
         nt.castShadow = mat === lack
-        nt.receiveShadow = true
+        nt.receiveShadow = mat !== sk.material
+        nt.renderOrder = mat === sk.material ? 1 : 0
         return nt
       }),
     )
   })
+
+  // De fina bilarna byggs en i taget efter laddningen
+  const byggFin = (n: number) => {
+    const m = sorter[n]
+    const { plat, resten, rutor: glasytor } = byggParkerad(m, false, true)
+    const nat = ([[plat, lack], [glasytor, rutglas], [resten, ovrigt]] as const).map(([g, mat]) => {
+      const nt = new THREE.InstancedMesh(g, mat, NARA)
+      nt.count = 0
+      nt.frustumCulled = false
+      nt.castShadow = mat === lack
+      nt.receiveShadow = true
+      nt.layers.set(1)
+      grupp.add(nt)
+      return nt
+    })
+    fina.push({ platser: platser[n], nat, visas: [] })
+    if (n + 1 < sorter.length) setTimeout(byggFin, 400, n + 1)
+  }
+  if (!mobil) setTimeout(byggFin, 600, 0)
+  const gomd = new THREE.Matrix4().makeScale(0, 0, 0)
+  const bytFina = (k: THREE.Vector3) => {
+    for (const f of fina) {
+      const nya = f.platser
+        .map((p) => ({ p, d: Math.hypot(p.x - k.x, p.z - k.z) }))
+        .filter((o) => o.d < 34)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, NARA)
+        .map((o) => o.p)
+      if (nya.length === f.visas.length && nya.every((p) => f.visas.includes(p))) continue
+      for (const [lista, dold] of [[f.visas, false], [nya, true]] as const)
+        for (const p of lista) for (const [nt, i] of grova.get(p) ?? []) {
+          nt.setMatrixAt(i, dold ? gomd : p.m)
+          nt.instanceMatrix.needsUpdate = true
+        }
+      f.visas = nya
+      for (const nt of f.nat) {
+        nya.forEach((p, i) => {
+          nt.setMatrixAt(i, p.m)
+          nt.setColorAt(i, nt.material === lack ? p.f : new THREE.Color('#ffffff'))
+        })
+        nt.count = nya.length
+        nt.instanceMatrix.needsUpdate = true
+        if (nt.instanceColor) nt.instanceColor.needsUpdate = true
+      }
+    }
+  }
 
   // --- Smådelar på trottoaren ------------------------------------------------------------
   const fargad = (g: THREE.BufferGeometry, f: string) => {
@@ -236,12 +291,107 @@ export function byggRekvisita(karta: Karta, T: Terrang, grupp: THREE.Group, lada
   satt(pelare, pelarna, [0.55, 1.6, 0.55])
 
   byggGatuskyltar(gator, T, grupp, fri, lada)
+  byggBrunnar(karta, gator, T, grupp)
+  byggOvergangar(karta, T, grupp, fri, lada)
   return {
     bilar: platser.reduce((s, p) => s + p.length, 0),
     uppdatera(k: THREE.Vector3) {
+      bytFina(k)
       for (const p of nara) p.n.visible = Math.hypot(p.x - k.x, p.z - k.z) < p.r + BIT * 0.7
     },
   }
+}
+
+/** Brunnslock mitt i gatan och gallerbrunnar längs kantstenen. */
+function byggBrunnar(karta: Karta, gator: { k: string; b: number; p: { x: number; z: number }[] }[], T: Terrang, grupp: THREE.Group) {
+  const pos: number[] = []
+  const uv: number[] = []
+  const satta: [number, number][] = []
+  const lagg = (x: number, z: number, ux: number, uz: number, a: number, b: number, lock: boolean) => {
+    if (satta.some(([p, q]) => Math.hypot(p - x, q - z) < 12) || tillKant(karta, x, z) < 2) return
+    satta.push([x, z])
+    const h = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([i, j]) => {
+      const [px, pz] = [x + ux * a * i - uz * b * j, z + uz * a * i + ux * b * j]
+      return [px, T.hojd(px, pz) + HOJD_VAG + 0.012, pz]
+    })
+    const t = [[0, 0], [0.5, 0], [0.5, 1], [0, 1]].map(([p, q]) => [p + (lock ? 0 : 0.5), q])
+    for (const i of [0, 2, 1, 0, 3, 2]) {
+      pos.push(...h[i])
+      uv.push(...t[i])
+    }
+  }
+  for (const g of gator) {
+    if (g.b < 4.5 || g.k === 'pedestrian') continue
+    let kvar = 14
+    for (let i = 0; i + 1 < g.p.length; i++) {
+      const [a, b] = [g.p[i], g.p[i + 1]]
+      const L = Math.hypot(b.x - a.x, b.z - a.z)
+      if (L < 0.1) continue
+      const [ux, uz] = [(b.x - a.x) / L, (b.z - a.z) / L]
+      for (; kvar < L; kvar += 47) {
+        const o = Math.sin(kvar * 3.7 + a.x) > 0 ? 1.1 : -1.1
+        lagg(a.x + ux * kvar - uz * o, a.z + uz * kvar + ux * o, ux, uz, 0.36, 0.36, true)
+      }
+      kvar -= L
+    }
+  }
+  for (const l of karta.kantsten) {
+    const p = punkter(l)
+    let kvar = 9
+    for (let i = 0; i + 1 < p.length; i++) {
+      const L = Math.hypot(p[i + 1].x - p[i].x, p[i + 1].z - p[i].z)
+      if (L < 0.1) continue
+      const [ux, uz] = [(p[i + 1].x - p[i].x) / L, (p[i + 1].z - p[i].z) / L]
+      for (; kvar < L; kvar += 38) if (kvar > 0.5) lagg(p[i].x + ux * kvar + uz * 0.27, p[i].z + uz * kvar - ux * 0.27, ux, uz, 0.3, 0.22, false)
+      kvar -= L
+    }
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
+  const n = new THREE.Mesh(g, medLampljus(new THREE.MeshStandardMaterial({ map: brunnar(), transparent: true, depthWrite: false, roughness: 0.45, metalness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide })))
+  n.receiveShadow = true
+  grupp.add(n)
+}
+
+/** Vägmärken på båda sidor om övergångsställena. */
+function byggOvergangar(karta: Karta, T: Terrang, grupp: THREE.Group, fri: (x: number, z: number, r: number) => boolean, lada: Lada) {
+  // Strecken hör ihop i grupper: två streck under en meter från varandra är samma övergång
+  const streck = karta.zebra.map(([x, y, v]) => ({ x: x / 100, z: -y / 100, v }))
+  const kvar = new Set(streck)
+  const stolpar: THREE.BufferGeometry[] = []
+  const skyltar: THREE.BufferGeometry[] = []
+  for (const s of streck) {
+    if (!kvar.delete(s)) continue
+    const hop = [s]
+    for (let i = 0; i < hop.length; i++) for (const o of [...kvar]) if (Math.hypot(o.x - hop[i].x, o.z - hop[i].z) < 1.4) {
+      kvar.delete(o)
+      hop.push(o)
+    }
+    if (hop.length < 3) continue
+    const [ux, uz] = [Math.cos(s.v), -Math.sin(s.v)]
+    const [mx, mz] = [hop.reduce((a, o) => a + o.x, 0) / hop.length, hop.reduce((a, o) => a + o.z, 0) / hop.length]
+    const halv = Math.max(...hop.map((o) => Math.abs((o.x - mx) * ux + (o.z - mz) * uz)))
+    for (const e of [1, -1]) {
+      for (const ut of [0.7, 1.2, 1.8, 2.5, 3.4, 4.4]) {
+        const [x, z] = [mx + ux * e * (halv + ut) - uz * e * 1.9, mz + uz * e * (halv + ut) + ux * e * 1.9]
+        if (!fri(x, z, 0.2)) continue
+        const y = T.hojd(x, z) + HOJD_TROTTOAR
+        const v = Math.atan2(-uz, ux)
+        lada(x, y + 1.3, z, 0.05, 1.3, 0.05, 0)
+        stolpar.push(new THREE.CylinderGeometry(0.032, 0.032, 2.95, 8).translate(x, y + 1.47, z), new THREE.BoxGeometry(0.62, 0.62, 0.02).translate(0, 2.6, 0).rotateY(v).translate(x, y, z))
+        for (const b of [0, Math.PI]) skyltar.push(new THREE.PlaneGeometry(0.6, 0.6).translate(0, 2.6, 0.036).rotateY(b + v).translate(x, y, z))
+        break
+      }
+    }
+  }
+  if (!skyltar.length) return
+  const bild = overgang()
+  const m = new THREE.Mesh(mergeGeometries(skyltar), medLampljus(new THREE.MeshStandardMaterial({ map: bild, emissiveMap: bild, emissive: '#ffffff', emissiveIntensity: 0.16, roughness: 0.4 })))
+  const st = new THREE.Mesh(mergeGeometries(stolpar), medLampljus(new THREE.MeshStandardMaterial({ color: '#8d9391', roughness: 0.5, metalness: 0.5 })))
+  st.castShadow = true
+  grupp.add(m, st)
 }
 
 /** Blå skyltar med gatans namn på en stolpe vid varje korsning. */

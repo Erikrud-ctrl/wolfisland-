@@ -49,7 +49,8 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 | `src/landmarken.ts` | Klaffbron, kyrkan, skyltar, torgens möbler och trafikljus. Fasader för kända hus ställs in överst |
 | `src/rekvisita.ts` | Parkerade bilar, cyklar, papperskorgar, affischpelare, elskåp och gatuskyltar |
 | `src/ljus.ts` | Dag, solnedgång, kväll och natt: himmel, sol och gatlyktornas sken |
-| `src/texturer.ts` | Ritar alla texturer i koden |
+| `src/texturer.ts` | Ritar texturerna i koden och räknar fram reliefen i dem |
+| `src/narskugga.ts` | Mörkar vinklar och springor (dator) |
 | `src/bilar.ts` | Bilarnas mått, vikt, motor och grepp. Här ändras körkänslan |
 | `src/plat.ts` | Räknar fram bilarnas plåt som en mjuk yta av måtten |
 | `src/bilkaross.ts` | Glas, lyktor, skarvar, inredning och hjul |
@@ -64,7 +65,11 @@ Området ändras med `X0, Y0, X1, Y1` överst i skriptet. Vattennivåerna genom 
 
 ## Utseende
 
-Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthlm. Kod, modeller, texturer och logotyp är egna. Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk, båda under SIL Open Font License 1.1.
+Stilen på ljus, mätare och menyer är inspirerad av webbspelet Getaway in Sthlm. Kod, modeller och logotyp är egna. Texturerna är egna utom tre foton i `public/bild`, se nedan. Typsnitt: Sofia Sans Extra Condensed och Familjen Grotesk, båda under SIL Open Font License 1.1.
+
+## Foton
+
+`lov.webp` och `gras.jpg` kommer från [ez-tree](https://github.com/dgreenheck/ez-tree), © 2024 Daniel Greenheck, MIT-licens (texten finns i `public/bild/LICENS-ez-tree.txt`). `bark.jpg` är [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) från Poly Haven, CC0. Alla är nedskalade.
 
 ## Kartdata
 

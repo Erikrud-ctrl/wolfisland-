@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 
-/** Alla texturer ritas i koden, så att inga bilder behöver laddas ned. */
+/** Texturerna ritas i koden, utom löv, bark och gräs som är foton i mappen public/bild. */
 
 function slumpare(fro: number) {
   return () => {
@@ -36,6 +36,56 @@ function brus(g: CanvasRenderingContext2D, b: number, h: number, styrka: number,
   g.putImageData(bild, 0, 0)
 }
 
+/** Räknar om en ritad yta till en relief: ljust är högt och mörkt är lågt. */
+function relief(k: HTMLCanvasElement, styrka: number, b = k.width, h = k.height, glas?: HTMLCanvasElement) {
+  const { g } = duk(b, h)
+  g.drawImage(k, 0, 0, b, h)
+  const d = g.getImageData(0, 0, b, h)
+  const y = new Float32Array(b * h)
+  for (let i = 0; i < y.length; i++) y[i] = (d.data[i * 4] * 0.3 + d.data[i * 4 + 1] * 0.6 + d.data[i * 4 + 2] * 0.1) / 255
+  if (glas) {
+    // Glaset är helt plant och ligger längre in än väggen
+    g.drawImage(glas, 0, 0, b, h)
+    const q = g.getImageData(0, 0, b, h).data
+    for (let i = 0; i < y.length; i++) if (q[i * 4 + 1] < 128) y[i] = 0.3
+  }
+  const ut = new Uint8Array(b * h * 4)
+  for (let j = 0; j < h; j++) {
+    const [o, u] = [((j + h - 1) % h) * b, ((j + 1) % h) * b]
+    for (let i = 0; i < b; i++) {
+      const nx = (y[j * b + ((i + b - 1) % b)] - y[j * b + ((i + 1) % b)]) * styrka
+      const ny = (y[u + i] - y[o + i]) * styrka
+      const l = 127 / Math.sqrt(nx * nx + ny * ny + 1)
+      // Bilden läses nedifrån och upp
+      const n = ((h - 1 - j) * b + i) * 4
+      ut[n] = 128 + nx * l
+      ut[n + 1] = 128 + ny * l
+      ut[n + 2] = 128 + l
+      ut[n + 3] = 255
+    }
+  }
+  const t = new THREE.DataTexture(ut, b, h)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
+  return t
+}
+/** Relief till en färdig textur ovan. */
+export const reliefAv = (t: THREE.Texture, styrka: number, s = 1024) => relief(t.image as HTMLCanvasElement, styrka, s, s)
+
+const laddare = typeof document === 'undefined' ? null : new THREE.TextureLoader()
+/** Fotograferade ytor i mappen bild. Källorna står i README. */
+export function foto(namn: string) {
+  const t = laddare!.load(`bild/${namn}`)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 8
+  return t
+}
+
 /** Mjuka fläckar som går ihop över kanterna. */
 function flackar(g: CanvasRenderingContext2D, s: number, antal: number, farger: string[], min: number, max: number, fro: number) {
   const r = slumpare(fro)
@@ -63,8 +113,8 @@ export function asfalt() {
   g.fillRect(0, 0, s, s)
   flackar(g, s, 60, ['rgba(40,34,30,.13)', 'rgba(170,156,140,.11)', 'rgba(60,64,74,.10)'], 50, 240, 3)
   const r = slumpare(5)
-  for (let i = 0; i < 26000; i++) {
-    g.fillStyle = r() > 0.5 ? `rgba(205,192,174,${r() * 0.2})` : `rgba(28,24,22,${r() * 0.26})`
+  for (let i = 0; i < 52000; i++) {
+    g.fillStyle = r() > 0.5 ? `rgba(205,192,174,${r() * 0.3})` : `rgba(28,24,22,${r() * 0.26})`
     g.fillRect(r() * s, r() * s, 1 + r() * 1.7, 1 + r() * 1.7)
   }
   // Lagningar i en något annan ton, med tätad skarv
@@ -95,6 +145,109 @@ export function asfalt() {
   g.lineCap = 'round'
   for (let i = 0; i < 4; i++) spricka(150 + r() * 720, 150 + r() * 720, r() * 6.28, 20, 2.6)
   brus(g, s, s, 12)
+  return textur(c)
+}
+
+/** Kantsten av granit: åtta block efter varandra, 9,6 meter. */
+export function kantsten() {
+  const [b, h] = [2048, 128]
+  const { c, g } = duk(b, h)
+  const r = slumpare(83)
+  let x = 0
+  for (let i = 0; i < 8; i++) {
+    const l = 138 + r() * 50
+    const w = i === 7 ? b - x : 256 + (r() - 0.5) * 70
+    g.fillStyle = `rgb(${l},${l * 0.955},${l * 0.875})`
+    g.fillRect(x, 0, w, h)
+    for (let k = 0; k < 900; k++) {
+      g.fillStyle = r() > 0.5 ? `rgba(60,52,46,${r() * 0.3})` : `rgba(255,250,240,${r() * 0.3})`
+      g.fillRect(x + r() * w, r() * h, 1 + r() * 2.5, 1 + r() * 2.5)
+    }
+    g.fillStyle = 'rgba(38,31,26,.85)'
+    g.fillRect(x, 0, 4, h)
+    g.fillStyle = 'rgba(38,31,26,.25)'
+    g.fillRect(x + 4, 0, 5, h)
+    x += w
+  }
+  g.fillStyle = 'rgba(40,33,28,.4)'
+  g.fillRect(0, h - 5, b, 5)
+  brus(g, b, h, 16)
+  return textur(c)
+}
+
+/** Brunnslock och gallerbrunn av gjutjärn, sida vid sida. */
+export function brunnar() {
+  const { c, g } = duk(512, 256)
+  g.clearRect(0, 0, 512, 256)
+  const ring = (r: number, f: string) => {
+    g.fillStyle = f
+    g.beginPath()
+    g.arc(128, 128, r, 0, 7)
+    g.fill()
+  }
+  ring(126, 'rgba(24,20,18,.75)')
+  ring(118, '#6d635a')
+  ring(106, '#241f1c')
+  ring(102, '#5d544c')
+  g.save()
+  g.beginPath()
+  g.arc(128, 128, 92, 0, 7)
+  g.clip()
+  for (let y = 36; y < 220; y += 15)
+    for (let x = 36; x < 220; x += 15) {
+      g.fillStyle = '#2b2522'
+      g.fillRect(x, y, 13, 13)
+      g.fillStyle = '#7c7066'
+      g.fillRect(x + 2, y + 2, 9, 9)
+    }
+  g.restore()
+  for (const x of [76, 180]) {
+    g.fillStyle = '#171311'
+    g.fillRect(x - 9, 121, 18, 14)
+  }
+  g.fillStyle = 'rgba(24,20,18,.8)'
+  g.fillRect(262, 22, 244, 212)
+  g.fillStyle = '#6a5f55'
+  g.fillRect(270, 30, 228, 196)
+  g.fillStyle = '#0c0a09'
+  for (let x = 284; x < 480; x += 24) {
+    g.fillRect(x, 44, 14, 78)
+    g.fillRect(x, 134, 14, 78)
+  }
+  brus(g, 512, 256, 26)
+  return textur(c)
+}
+
+/** Vägmärke för övergångsställe. */
+export function overgang() {
+  const { c, g } = duk(256, 256)
+  g.fillStyle = '#e9eef2'
+  g.fillRect(0, 0, 256, 256)
+  g.fillStyle = '#1550a8'
+  g.fillRect(8, 8, 240, 240)
+  g.fillStyle = '#f4f6f7'
+  g.beginPath()
+  g.moveTo(128, 34)
+  g.lineTo(226, 214)
+  g.lineTo(30, 214)
+  g.fill()
+  g.fillStyle = g.strokeStyle = '#111'
+  g.beginPath()
+  g.arc(130, 88, 11, 0, 7)
+  g.fill()
+  g.lineCap = g.lineJoin = 'round'
+  const streck = (b: number, p: number[]) => {
+    g.lineWidth = b
+    g.beginPath()
+    for (let i = 0; i < p.length; i += 2) g[i ? 'lineTo' : 'moveTo'](p[i], p[i + 1])
+    g.stroke()
+  }
+  streck(17, [128, 110, 124, 144])
+  streck(9, [128, 108, 150, 124, 160, 140])
+  streck(9, [124, 108, 106, 126, 102, 144])
+  streck(11, [126, 148, 144, 172, 152, 200])
+  streck(11, [122, 148, 112, 176, 94, 198])
+  for (const x of [56, 92, 128, 164]) g.fillRect(x, 205, 20, 8)
   return textur(c)
 }
 
@@ -143,27 +296,6 @@ export function gatsten() {
     }
   flackar(g, s, 30, ['rgba(30,26,22,.14)', 'rgba(230,220,200,.07)'], 40, 160, 8)
   brus(g, s, s, 14)
-  return textur(c)
-}
-
-export function gras() {
-  const s = 512
-  const { c, g } = duk(s, s)
-  g.fillStyle = '#4c6130'
-  g.fillRect(0, 0, s, s)
-  flackar(g, s, 60, ['rgba(120,128,58,.28)', 'rgba(34,54,20,.32)', 'rgba(120,118,62,.10)'], 20, 100, 21)
-  const r = slumpare(22)
-  for (let i = 0; i < 16000; i++) {
-    const l = r()
-    g.strokeStyle = l > 0.5 ? `rgba(146,164,82,${0.12 + r() * 0.25})` : `rgba(26,42,14,${0.12 + r() * 0.3})`
-    const x = r() * s
-    const y = r() * s
-    g.beginPath()
-    g.moveTo(x, y)
-    g.lineTo(x + (r() - 0.5) * 5, y - 2 - r() * 6)
-    g.stroke()
-  }
-  brus(g, s, s, 18)
   return textur(c)
 }
 
@@ -446,7 +578,7 @@ export function fasad(sort: Fasadsort, fin = true) {
         }
       }
     }
-  return { karta: textur(c), grovhet: textur(cr, false) }
+  return { karta: textur(c), grovhet: textur(cr, false), relief: fin ? relief(c, 1.6, B, H, cr) : null }
 }
 
 /** Plåttak med stående falsar. */
@@ -483,31 +615,6 @@ export function takkupa() {
       gr.fillRect(x, y, 43, h)
     }
   return { karta: textur(c), grovhet: textur(cr, false) }
-}
-
-export function lov() {
-  const s = 256
-  const { c, g } = duk(s, s)
-  const r = slumpare(61)
-  g.clearRect(0, 0, s, s)
-  for (let i = 0; i < 520; i++) {
-    const v = r() * Math.PI * 2
-    const rad = Math.sqrt(r()) * 108 * (0.82 + 0.18 * Math.sin(v * 5))
-    const x = s / 2 + Math.cos(v) * rad
-    const y = s / 2 + Math.sin(v) * rad
-    const l = 0.5 + r() * 0.6
-    g.fillStyle = `rgb(${118 * l},${146 * l},${62 * l})`
-    g.save()
-    g.translate(x, y)
-    g.rotate(r() * Math.PI)
-    g.beginPath()
-    g.ellipse(0, 0, 9 + r() * 5, 4 + r() * 3, 0, 0, Math.PI * 2)
-    g.fill()
-    g.restore()
-  }
-  const t = textur(c)
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
-  return t
 }
 
 /** Normalkarta för vattenytan, uppbyggd av vågor som går ihop över kanterna. */

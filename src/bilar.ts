@@ -137,10 +137,10 @@ export const BILAR: Bilmodell[] = [
 export const LACKER = [
   { namn: 'Svart', farg: '#101113' },
   { namn: 'Silver', farg: '#a9adb0' },
-  { namn: 'Vit', farg: '#ecebe6' },
-  { namn: 'Röd', farg: '#941710' },
-  { namn: 'Blå', farg: '#1636c8' },
-  { namn: 'Gul', farg: '#e0a010' },
+  { namn: 'Vit', farg: '#d9d8d3' },
+  { namn: 'Röd', farg: '#8c1a14' },
+  { namn: 'Blå', farg: '#1530a4' },
+  { namn: 'Gul', farg: '#cf920f' },
   { namn: 'Grön', farg: '#1d3a2c' },
   { namn: 'Beige', farg: '#a08e6c' },
 ]

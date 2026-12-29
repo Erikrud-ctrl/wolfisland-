@@ -12,6 +12,7 @@ export interface Bilvisning {
   grupp: THREE.Group
   /** Hjul i ordningen vänster fram, höger fram, vänster bak, höger bak */
   hjul: THREE.Group[]
+  broms?: THREE.Material
   lack: THREE.MeshPhysicalMaterial
   ljus(tant: boolean, bromsar: boolean, backar: boolean): void
   slang(): void
@@ -43,7 +44,7 @@ function skarvar(m: Bilmodell, midja: number) {
   const { c, g } = duk(ATLAS, ATLAS)
   g.lineJoin = 'round'
   const drag = (p: P2[], till: (q: P2) => P2, slut = false) => {
-    for (const [bredd, farg, dx] of [[5, 'rgba(255,255,255,.55)', 1.5], [3.4, 'rgba(0,0,0,.5)', 0], [1.9, '#050505', 0]] as const) {
+    for (const [bredd, farg, dx] of [[7, 'rgba(255,255,255,.7)', 1.6], [5.4, 'rgba(0,0,0,.38)', 0], [2.7, '#030303', 0]] as const) {
       g.strokeStyle = farg
       g.lineWidth = bredd
       g.beginPath()
@@ -283,7 +284,7 @@ class Yta {
  * Bygger en bil av måtten i modellen. Origo ligger på marken mitt mellan
  * axlarna, +z är framåt, +y uppåt och +x åt vänster.
  */
-export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false): Bilvisning {
+export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel: number | false = false): Bilvisning {
   if (m.fil) return hamtaBil(m, farg)
   const grupp = new THREE.Group()
   const P = new Plat(m)
@@ -294,21 +295,29 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   const inre = B - m.hjulbredd - 0.14
   const std = (o: THREE.MeshStandardMaterialParameters) => medLampljus(new THREE.MeshStandardMaterial(o))
 
-  const lack = medLampljus(new THREE.MeshPhysicalMaterial({ color: farg, map: skarvar(m, midja), metalness: 0.25, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.03 }))
-  const glas = new THREE.MeshPhysicalMaterial({ color: '#0c1214', roughness: 0.02, metalness: 0, transparent: true, opacity: 0.5, envMapIntensity: 1.6, specularIntensity: 1, ior: 1.8, depthWrite: false })
+  const lack = medLampljus(new THREE.MeshPhysicalMaterial({ color: farg, map: skarvar(m, midja), metalness: 0.62, roughness: 0.36, clearcoat: 1, clearcoatRoughness: 0.02 }))
+  // Ljuset når sämre in under bilen och ned mot trösklarna
+  const lackkod = lack.onBeforeCompile
+  lack.onBeforeCompile = (s, r) => {
+    lackkod.call(lack, s, r)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vBilY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvBilY = position.y;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vBilY;').replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(0.42, 1.0, smoothstep(0.1, 0.72, vBilY));')
+  }
+  const glas = medLampljus(new THREE.MeshPhysicalMaterial({ color: '#0a1112', roughness: 0.04, metalness: 0, transparent: true, opacity: enkel ? 0.7 : retro ? 0.2 : 0.34, clearcoat: 1, clearcoatRoughness: 0.01, ior: 1.6, depthWrite: false }))
+  glas.defines = { ...glas.defines, GLASRUTA: '' }
   const pianosvart = std({ color: '#08090a', roughness: 0.12 })
   const plast = std({ color: '#1a1b1d', roughness: 0.78 })
   const svart = std({ color: '#0b0b0c', roughness: 0.95, side: THREE.DoubleSide })
-  const krom = std({ color: '#d2d6d8', roughness: 0.14, metalness: 1 })
-  const tyg = std({ color: '#2b2c2f', roughness: 0.95 })
+  const krom = std({ color: '#9fa3a5', roughness: 0.2, metalness: 1 })
+  const tyg = std({ map: sommar(), color: m.id === 'herrgard' ? '#a07a4e' : retro ? '#7d6a55' : m.vinge ? '#3a3b40' : '#6a6560', roughness: 0.92 })
   const fl = framlykta(retro)
   const stende = m.bakljus.h > m.bakljus.b
   const bl = baklykta(retro, stende)
   const lykta = new THREE.MeshPhysicalMaterial({ map: fl.karta, emissiveMap: fl.sken, emissive: '#fff3dd', roughness: 0.25, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.02 })
   const broms = new THREE.MeshPhysicalMaterial({ map: bl.karta, emissiveMap: bl.sken, emissive: '#ffffff', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.03 })
-  const galler = std({ map: grill(retro || m.flak || m.id === 'skapbil' ? 'galler' : 'natmonster'), roughness: 0.4, metalness: 0.3 })
+  const galler = std({ map: grill(retro || m.flak || m.id === 'skapbil' ? 'galler' : 'natmonster'), roughness: 0.4, metalness: 0.3, name: 'galler' })
 
-  const ytor = { lack: new Yta(), glas: new Yta(), ram: new Yta(), plast: new Yta(), lykta: new Yta(), broms: new Yta(), galler: new Yta() }
+  const ytor = { lack: new Yta(), krom: new Yta(), glas: new Yta(), ram: new Yta(), plast: new Yta(), lykta: new Yta(), broms: new Yta(), galler: new Yta() }
   const lagg = (y: Yta, p: V6[], uv: (q: V6) => P2, ut = 0) => {
     for (let i = 1; i + 1 < p.length; i++)
       for (const q of [p[0], p[i], p[i + 1]]) {
@@ -330,12 +339,12 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   // --- Former som skärs ut ur plåten ------------------------------------------------
   const cirkel = (cs: number, cy: number, r: number): P2[] => Array.from({ length: 48 }, (_, i) => [cs + Math.cos((i / 48) * 6.28319) * r, cy + Math.sin((i / 48) * 6.28319) * r])
   const hjulhus = [m.overhang, m.overhang + m.hjulbas].map((a) => halvplan(cirkel(a, m.hjulradie, rh)))
-  const sidor = m.rutor.map((r) => ({ in: halvplan(r), ut: halvplan(r, retro ? 0.02 : 0.026) }))
+  const sidor = m.rutor.map((r) => ({ in: halvplan(r), ut: halvplan(r, retro ? 0.013 : 0.026) }))
   const tvar = (h1: number) => {
     const y0 = midja + 0.055
     const [w0, w1] = [P.hyttbredd(y0) - 0.1, P.hyttbredd(h1) - 0.1]
     const p: P2[] = [[-0.1, y0], [w0, y0], [w1, h1], [-0.1, h1]]
-    return { in: halvplan(p), ut: halvplan(p, 0.03) }
+    return { in: halvplan(p), ut: halvplan(p, retro ? 0.018 : 0.03) }
   }
   const vindruta = tvar(m.hytt[1][1] + 0.01)
   const bakruta = m.id === 'skapbil' ? null : tvar(m.hytt.at(-2)![1] - (m.flak ? 0.06 : 0.01))
@@ -359,13 +368,15 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   const lagre = m.markfri + (retro ? 0.03 : 0.07)
   const intag: P2[] = [[-1, lagre], [B * (m.id === 'sport' ? 0.8 : 0.62), lagre], [B * (m.id === 'sport' ? 0.74 : 0.7), lagre + (retro ? 0.07 : 0.14)], [-1, lagre + (retro ? 0.07 : 0.14)]]
   const grillar = [grillform, intag].filter((x) => x.length).map((x) => ({ in: halvplan(x), ut: halvplan(x, 0.014) }))
+  const ramp = m.id === 'sedan' || m.id === 'suv' ? halvplan([[-0.05, b.y + b.h * 0.12], [wb0 + 0.01, b.y + b.h * 0.12], [wb0 + 0.01, b.y + b.h * 0.3], [-0.05, b.y + b.h * 0.3]]) : null
+  const nederdel = retro || m.flak || m.id === 'skapbil' ? null : halvplan([[-0.05, m.markfri - 0.1], [B * 0.86, m.markfri - 0.1], [B * 0.8, m.markfri + 0.1], [B * 0.56, m.markfri + 0.2], [-0.05, m.markfri + 0.2]])
   const flak = m.flak ? { a: m.hytt.at(-1)![0] + 0.08, b: L - 0.16, w: B - 0.13 } : null
   const flakplan = flak && halvplan([[flak.a, 0], [flak.b, 0], [flak.b, flak.w], [flak.a, flak.w], [flak.a, -flak.w], [flak.b, -flak.w]])
   const stotY = m.kaross[1][1]
   const stotband = [[-1, Math.min(0.5, m.overhang - rh - 0.05)], [Math.max(L - 0.5, m.overhang + m.hjulbas + rh + 0.05), 9]].map(([a, d]) => halvplan([[a, stotY - 0.12], [d, stotY - 0.12], [d, stotY + 0.085], [a, stotY + 0.085]]))
   const plastkant = m.markfri + (retro ? 0.03 : m.id === 'suv' ? 0.17 : 0.055)
 
-  for (const tri of P.trianglar(enkel ? 0.085 : mobil ? 0.036 : 0.029)) {
+  for (const tri of P.trianglar(enkel || (mobil ? 0.034 : 0.023))) {
     // Bytet x = w, z = −s är en ren vridning, så hörnen behåller sin ordning
     let kvar: V6[][] = [[tri[0], tri[1], tri[2]]]
     const n = [0, 1, 2].map((i) => tri[0][i + 3] + tri[1][i + 3] + tri[2][i + 3]).map((x) => x / 3)
@@ -390,7 +401,7 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
       const spara = kvar
       kvar = ramar
       skar(r.in, u, 1, (p) => lagg(ytor.glas, p, utan))
-      for (const p of kvar) lagg(ytor.ram, p, utan)
+      for (const p of kvar) lagg(retro ? ytor.krom : ytor.ram, p, utan, retro ? 0.004 : 0)
       kvar = spara
     }
     if (Math.abs(n[2]) > 0.45 && c[1] > midja - 0.05) for (const r of sidor) ruta(r, 0)
@@ -421,7 +432,12 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
         kvar = spara
       }
     }
-    if (n[0] > 0.05 && c[0] > L - 0.75) lampa(bakplan, ytor.broms, bakform)
+    if (n[0] > 0.05 && c[0] > L - 0.75) {
+      lampa(bakplan, ytor.broms, bakform)
+      // Ljusramp mellan lyktorna, och svart nederdel med diffusor
+      if (ramp) skar(ramp, 2, 1, (p) => lagg(ytor.broms, p, () => [0.5, 0.765], 0.002))
+      if (nederdel) skar(nederdel, 2, 1, (p) => lagg(ytor.plast, p, utan, -0.012))
+    }
     skar([[0, 1, plastkant]], 0, 1, (p) => lagg(ytor.plast, p, utan))
     if (m.svartStotfangare) for (const st of stotband) skar(st, 0, 1, (p) => lagg(ytor.plast, p, utan))
     const uv = lackuv(n)
@@ -439,6 +455,7 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   }
   visa(ytor.lack.geometri(), lack)
   visa(ytor.ram.geometri(), pianosvart)
+  if (retro) visa(ytor.krom.geometri(), krom, false)
   visa(ytor.plast.geometri(), plast)
   visa(ytor.lykta.geometri(), lykta, false)
   visa(ytor.broms.geometri(), broms, false)
@@ -449,8 +466,10 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   visa(mergeGeometries([ytor.lack.geometri(), ytor.ram.geometri(), ytor.plast.geometri()]), std({ color: '#1b1c1e', roughness: 1, side: THREE.BackSide }), false)
 
   // --- Delar -----------------------------------------------------------------------------
-  const lada = (bb: number, h: number, l: number, x: number, y: number, s: number, r = 0.02) => new RoundedBoxGeometry(bb, h, l, 2, Math.min(r, bb / 2.01, h / 2.01, l / 2.01)).translate(x, y, zNoll - s)
-  const ror = (p: [number, number, number][], r: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(([s, y, w]) => new THREE.Vector3(w, y, zNoll - s))), p.length * 4, r, 7)
+  // Bilar som bara syns på håll får enkla lådor och rör
+  const grov = enkel !== false && enkel > 0.06
+  const lada = (bb: number, h: number, l: number, x: number, y: number, s: number, r = 0.02) => (grov ? new THREE.BoxGeometry(bb, h, l) : new RoundedBoxGeometry(bb, h, l, 2, Math.min(r, bb / 2.01, h / 2.01, l / 2.01))).translate(x, y, zNoll - s)
+  const ror = (p: [number, number, number][], r: number) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(p.map(([s, y, w]) => new THREE.Vector3(w, y, zNoll - s))), grov ? 4 : p.length * 4, r, grov ? 3 : 7)
   /** Ett band som följer bilens sida. */
   const sidband = (s0: number, s1: number, y: (s: number) => number, h: number, ut: number) => {
     const g: THREE.BufferGeometry[] = []
@@ -484,6 +503,7 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   const lister: THREE.BufferGeometry[] = []
   const kromade: THREE.BufferGeometry[] = []
   const lackade: THREE.BufferGeometry[] = []
+  const refl: THREE.BufferGeometry[] = []
   // Hjulhusens kanter och innerskärmar
   const bagar: THREE.BufferGeometry[] = []
   for (const axel of [m.overhang, m.overhang + m.hjulbas])
@@ -580,7 +600,7 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
       lister.push(lada(0.016, 0.17, 0.36, (w * bb) / 2, y + 0.005, s + 0.03, 0.007))
       lister.push(ror([[s - 0.02, y, w * bb * 0.27], [s - 0.1, y - 0.16, w * bb * 0.27], [s - 0.2, P.ytaY(s - 0.2, w * bb * 0.27) - 0.02, w * bb * 0.27]], 0.02))
     }
-    lister.push(lada(B * 1.5, 0.02, 0.24, 0, m.markfri - 0.01, 0.12, 0.008))
+    lister.push(lada(B * 1.5, 0.02, 0.24, 0, m.markfri + 0.02, 0.2, 0.008))
   }
   if (m.spoiler) {
     const s = L - (retro ? 0.17 : 0.2)
@@ -593,8 +613,23 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   const dubbla = m.id === 'sport' || !!m.vinge
   for (const s of dubbla ? [-1, 1] : [-1]) {
     const g = new THREE.LatheGeometry([[0.026, 0.05], [0.029, -0.06], [0.036, -0.06], [0.036, 0.06]].map(([x, y]) => new THREE.Vector2(x, y)), 18)
-    kromade.push(g.rotateX(Math.PI / 2).scale(m.vinge ? 2 : dubbla ? 1.3 : 1, m.vinge ? 1.6 : 1, 1).translate(s * B * 0.62, m.markfri + 0.075, zNoll - P.ytaS(m.markfri + 0.06, B * 0.62, false) + 0.045))
+    kromade.push(g.rotateX(Math.PI / 2).scale(m.vinge ? 2 : dubbla ? 1.3 : 1, m.vinge ? 1.6 : 1, 1).translate(s * B * 0.62, m.markfri + (m.vinge ? 0.1 : 0.06), zNoll - P.ytaS(m.markfri + 0.1, B * 0.62, false) - 0.012))
+    morkt.push(new THREE.CircleGeometry(0.028, 16).rotateY(Math.PI).scale(m.vinge ? 2 : dubbla ? 1.3 : 1, m.vinge ? 1.6 : 1, 1).translate(s * B * 0.62, m.markfri + (m.vinge ? 0.1 : 0.06), zNoll - P.ytaS(m.markfri + 0.1, B * 0.62, false) - 0.03).toNonIndexed())
   }
+  // Dimljus fram, reflexer bak och ett handtag över skylten
+  if (!retro && !m.flak && m.id !== 'skapbil') {
+    for (const s of [1, -1]) {
+      const yd = lagre + 0.075
+      const wd = B * 0.7
+      lister.push(new THREE.CylinderGeometry(0.044, 0.044, 0.03, 20).rotateX(Math.PI / 2).translate(s * wd, yd, zNoll - P.ytaS(yd, wd, true) - 0.008))
+      kromade.push(new THREE.CylinderGeometry(0.03, 0.03, 0.01, 18).rotateX(Math.PI / 2).translate(s * wd, yd, zNoll - P.ytaS(yd, wd, true) + 0.004))
+      const yr = m.markfri + 0.25
+      refl.push(lada(0.16, 0.022, 0.03, s * B * 0.72, yr, P.ytaS(yr, B * 0.72, false) - 0.012, 0.005))
+    }
+    const yh = b.y - b.h * 0.62
+    ;(m.vinge ? lister : kromade).push(lada(0.5, 0.018, 0.03, 0, yh, P.ytaS(yh, 0, false) - 0.008, 0.006))
+  }
+  if (refl.length) visa(refl, std({ color: '#7a0f10', roughness: 0.25 }), false)
   // Grillens ram
   if (grillform.length && !m.svartStotfangare) {
     const [a, c, d, e] = [wf0 - 0.09, f.y - gt, f.y + gt * (gt > 0.1 ? 0.4 : 1), wf0 - 0.05]
@@ -665,12 +700,16 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   visa([lada(0.535, 0.13, 0.03, 0, yS, P.ytaS(yS, 0, true) - 0.004, 0.006), lada(0.535, 0.13, 0.03, 0, yB, P.ytaS(yB, 0, false) + 0.004, 0.006)], svart, false)
 
   const hjul = enkel ? [] : byggHjul(m, grupp)
+  if (!enkel) grupp.traverse((o) => o.layers.set(1))
+  const skugga = markskugga(m)
+  if (!enkel) grupp.add(skugga)
   return {
     grupp,
     hjul,
     lack,
+    broms,
     ljus(tant, bromsar) {
-      lykta.emissiveIntensity = tant ? 5 : 0.35
+      lykta.emissiveIntensity = tant ? 2.1 : 0.3
       broms.emissiveIntensity = (bromsar ? (tant ? 6 : 2.6) : tant ? 1.9 : 0.05) * (retro ? 0.5 : 1)
     },
     slang() {
@@ -679,11 +718,58 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel = false
   }
 }
 
+let sombild: THREE.Texture | undefined
+/** Sätestyg med stoppade kanaler och sömmar. */
+function sommar() {
+  if (sombild) return sombild
+  const { c, g } = duk(256, 256)
+  for (let i = 0; i < 4; i++) {
+    const l = g.createLinearGradient(i * 64, 0, i * 64 + 64, 0)
+    for (const [t, f] of [[0, '#9a9a9a'], [0.04, '#e2e2e2'], [0.5, '#ffffff'], [0.96, '#dcdcdc'], [1, '#9a9a9a']] as const) l.addColorStop(t, f)
+    g.fillStyle = l
+    g.fillRect(i * 64, 0, 64, 256)
+  }
+  return (sombild = textur(c))
+}
+
+let skuggbild: THREE.Texture | undefined
+/** Den mörka kontaktskuggan under en bil. */
+export function markskugga(m: Bilmodell) {
+  if (!skuggbild) {
+    const { c, g } = duk(128, 256, '#000')
+    const d = g.getImageData(0, 0, 128, 256)
+    for (let y = 0; y < 256; y++)
+      for (let x = 0; x < 128; x++) {
+        const [a, b] = [Math.abs(x - 63.5) / 64, Math.abs(y - 127.5) / 128]
+        const f = (v: number, i: number) => 1 - mjukt(i, 1, v)
+        d.data[(y * 128 + x) * 4 + 3] = 235 * f(a, 0.5) * f(b, 0.72)
+      }
+    g.putImageData(d, 0, 0)
+    skuggbild = textur(c)
+  }
+  const n = new THREE.Mesh(
+    new THREE.PlaneGeometry(m.bredd * 1.34, m.langd * 1.14).rotateX(-Math.PI / 2).translate(0, 0.022, -(m.langd / 2 - m.overhang - m.hjulbas / 2)),
+    new THREE.MeshBasicMaterial({ map: skuggbild, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }),
+  )
+  n.renderOrder = 1
+  n.name = 'markskugga'
+  n.layers.set(1)
+  return n
+}
+const mjukt = (a: number, b: number, x: number) => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
 /** En förenklad bil att ställa ut många av: plåten för sig, resten med färg i hörnen. */
-export function byggParkerad(m: Bilmodell, mobil: boolean) {
-  const b = byggBil(m, '#ffffff', mobil, true)
+export function byggParkerad(m: Bilmodell, mobil: boolean, fin = false) {
+  const b = byggBil(m, '#ffffff', mobil, fin ? 0.045 : 0.085)
+  // Den fina varianten, för bilar nära kameran, har riktiga hjul
+  if (fin) byggHjul(m, b.grupp)
+  b.grupp.updateMatrixWorld(true)
   const plat: THREE.BufferGeometry[] = []
   const resten: THREE.BufferGeometry[] = []
+  const rutor: THREE.BufferGeometry[] = []
   const mala = (g: THREE.BufferGeometry, f: THREE.Color) => {
     const n = g.getAttribute('position').count
     const c = new Float32Array(n * 3)
@@ -696,10 +782,12 @@ export function byggParkerad(m: Bilmodell, mobil: boolean) {
     const mat = o.material as THREE.MeshPhysicalMaterial
     const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone()
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k)
+    g.applyMatrix4(o.matrixWorld)
     if (o.material === b.lack) plat.push(g)
-    else if (mat.side !== THREE.BackSide) resten.push(mala(g, mat.transparent ? new THREE.Color('#1b2329') : mat.emissiveMap ? new THREE.Color(mat.emissive.b > 0.95 ? '#8a1812' : '#8f979c') : mat.color))
+    else if (mat.transparent) rutor.push(g)
+    else if (mat.side !== THREE.BackSide) resten.push(mala(g, mat.name === 'galler' ? new THREE.Color('#141618') : mat.emissiveMap ? new THREE.Color(mat === b.broms ? '#8a1812' : '#8f979c') : mat.color))
   })
-  for (const x of [1, -1]) for (const z of [1, -1]) {
+  if (!fin) for (const x of [1, -1]) for (const z of [1, -1]) {
     const plats = (g: THREE.BufferGeometry) => {
       const q = g.rotateZ(Math.PI / 2).translate((x * sparvidd(m)) / 2, m.hjulradie, (z * m.hjulbas) / 2).toNonIndexed()
       q.deleteAttribute('uv')
@@ -710,7 +798,7 @@ export function byggParkerad(m: Bilmodell, mobil: boolean) {
     resten.push(mala(plats(new THREE.CylinderGeometry(m.hjulradie * 0.16, m.hjulradie * 0.16, m.hjulbredd + 0.03, 8)), new THREE.Color('#33363a')))
   }
   b.slang()
-  return { plat: mergeGeometries(plat), resten: mergeGeometries(resten) }
+  return { plat: mergeGeometries(plat), resten: mergeGeometries(resten), rutor: mergeGeometries(rutor) }
 }
 
 const hamtade = new Map<string, Promise<GLTF>>()
@@ -801,7 +889,7 @@ function hamtaBil(m: Bilmodell, farg: string): Bilvisning {
   return {
     grupp, hjul, lack, klar,
     ljus(tant, bromsar) {
-      fram.emissiveIntensity = tant ? 6 : 0.8
+      fram.emissiveIntensity = tant ? 3 : 0.8
       bak.emissiveIntensity = bromsar ? (tant ? 5 : 2.4) : tant ? 1.1 : 0.1
     },
     slang() {
@@ -878,7 +966,7 @@ function byggHjul(m: Bilmodell, grupp: THREE.Group) {
 
   const std = (o: THREE.MeshStandardMaterialParameters) => medLampljus(new THREE.MeshStandardMaterial(o))
   const gummi = std({ color: '#141415', roughness: 0.88 })
-  const metall = std({ color: m.id === 'sport' || m.vinge ? '#3a3d40' : '#8f9497', roughness: 0.3, metalness: 0.9, side: THREE.DoubleSide })
+  const metall = std({ color: m.id === 'sport' || m.vinge ? '#5d6165' : '#a4a9ac', roughness: 0.26, metalness: 0.85, side: THREE.DoubleSide })
   const morkt = std({ color: '#0e0f10', roughness: 0.8, side: THREE.DoubleSide })
   const stal = std({ color: '#84888b', roughness: 0.35, metalness: 0.9 })
   const okfarg = std({ color: m.id === 'sport' ? '#b01712' : '#55595c', roughness: 0.5 })

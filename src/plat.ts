@@ -82,7 +82,7 @@ export class Plat {
     this.B = m.bredd / 2
     this.midja = m.hytt[0][1]
     const L = m.langd
-    this.sida = kontur(runda([...m.kaross, [L - 0.16, m.markfri], [0.16, m.markfri]], this.retro ? 2 : 3, this.retro ? 0.16 : 0.24), L, m.hojd)
+    this.sida = kontur(runda([...m.kaross, [L - 0.16, m.markfri], [0.16, m.markfri]], 2, this.retro ? 0.14 : 0.2), L, m.hojd)
     const h = m.hytt
     this.hytt = kontur(runda([[h[0][0] + 0.02, this.midja - 0.28], ...h, [h.at(-1)![0] - 0.02, this.midja - 0.28]], 2, 0.2), L, m.hojd)
   }
@@ -92,8 +92,9 @@ export class Plat {
     const L = this.m.langd
     const ta = this.retro ? 0.09 : this.m.id === 'skapbil' || this.m.id === 'pickup' ? 0.12 : 0.17
     const f = Math.max(0, 1 - s / 0.95)
+    const pot = this.retro ? 2.6 : 2.7
     const b = Math.max(0, 1 - (L - s) / 0.95)
-    return this.B * (1 - ta * f ** 2.2 - ta * (this.m.id === 'skapbil' || this.m.id === 'pickup' ? 0.25 : 0.75) * b ** 2.2)
+    return this.B * (1 - ta * f ** pot - ta * (this.m.id === 'skapbil' || this.m.id === 'pickup' ? 0.25 : 0.75) * b ** pot)
   }
 
   /** Hyttens halva bredd på en viss höjd. */
@@ -116,18 +117,30 @@ export class Plat {
     const ut = (this.retro ? 0.035 : 0.014) * band
     if (s < 0.6) se += ut
     else if (s > L - 0.6) se -= ut
+    // Stötfångaren skjuter ut en bit utanför plåten ovanför
+    if (!this.retro && !m.flak && m.id !== 'skapbil') {
+      if (s > L - 0.6) se += 0.03 * mjuk(stot + 0.12, stot + 0.145, y)
+      else if (s < 0.6) se -= 0.012 * mjuk(stot + 0.13, stot + 0.15, y) * mjuk(0.3, 0.36, a)
+    }
     const valv = m.flak && s > m.hytt.at(-1)![0] ? 0 : 0.035 * rak * q + (this.retro ? 0 : 0.012 * mjuk(0.5, 0.62, a / this.B) * mjuk(0.35, 0.8, s))
-    const ds = this.sida(se, y + valv)
+    // Huven: en upphöjd mittdel mellan två veck som löper mot vindrutan
+    const huv = mjuk(0.3, 0.6, s) * (1 - mjuk(m.hytt[0][0] - 0.12, m.hytt[0][0] + 0.02, s))
+    const vb = this.B * (0.44 + 0.2 * (s / m.hytt[0][0]))
+    const dom = m.flak && s > m.hytt.at(-1)![0] ? 0 : huv * ((this.retro ? 0.009 : 0.016) * mjuk(vb - 0.014, vb + 0.014, a) - (this.retro ? 0 : 0.01) * Math.exp(-(((a - vb - 0.05) / 0.04) ** 2)))
+    const ds = this.sida(se, y + valv + dom)
 
     // Sidan: bredast strax under mitten, med veck och hjulbågar
     const ym = m.markfri + (this.midja - m.markfri) * 0.5
     let inat = y > ym ? 0.05 * ((y - ym) / (this.midja - ym)) ** 2 : 0.06 * ((ym - y) / (ym - m.markfri)) ** 2
     const mitt = mjuk(0.35, 0.8, s) * mjuk(0.35, 0.8, L - s)
     const veck = this.midja - 0.13 + 0.02 * (s / L - 0.5)
-    inat += (this.retro ? 0.007 : 0.013) * mitt * mjuk(veck - 0.022, veck + 0.022, y)
+    inat += (this.retro ? 0.008 : 0.019) * mitt * mjuk(veck - 0.012, veck + 0.012, y)
+    // Skålad yta strax under vecket fångar ljuset
+    if (!this.retro) inat += 0.008 * mitt * Math.exp(-(((y - veck + 0.075) / 0.05) ** 2))
     if (!this.retro) {
       const mellan = mjuk(m.overhang + 0.5, m.overhang + 0.95, s) * mjuk(m.overhang + 0.45, m.overhang + 0.9, m.overhang * 2 + m.hjulbas - s)
-      inat += 0.022 * mellan * Math.exp(-(((y - m.markfri - 0.24 - 0.05 * (s / L)) / 0.1) ** 2))
+      const lag = m.markfri + 0.2 + 0.07 * (s / L)
+      inat += 0.026 * mellan * mjuk(lag - 0.014, lag + 0.02, y) * (1 - mjuk(lag + 0.04, lag + 0.3, y))
     }
     let bage = 0
     for (const axel of [m.overhang, m.overhang + m.hjulbas]) {
@@ -136,22 +149,22 @@ export class Plat {
     }
     inat -= (this.retro ? 0.014 : m.vinge ? 0.05 : 0.026) * bage
     if (this.retro && (s < 0.6 || s > L - 0.6)) inat -= 0.028 * band
-    const kaross = snitt(ds, a - this.planbredd(s) + inat, this.retro ? 0.035 : 0.06)
+    const kaross = snitt(ds, a - this.planbredd(s) + inat, this.retro ? 0.028 : 0.045)
 
     // Hytten
     const h = m.hytt
     const fram = 1 - mjuk(h[0][0], h[2][0] + 0.2, s)
     const bak = mjuk(h.at(-3)![0], h.at(-1)![0], s)
     const sh = s - 0.11 * rak * q * fram + 0.08 * rak * q * bak
-    const dh = snitt(this.hytt(sh, y + 0.03 * q), a - this.hyttbredd(y) + 0.03 * rak * bak, this.retro ? 0.04 : 0.055)
+    const dh = snitt(this.hytt(sh, y + 0.03 * q), a - this.hyttbredd(y) + 0.03 * rak * bak, this.retro ? 0.034 : 0.048)
     // Mjuk sammanfogning i midjelinjen
-    const k = 0.03
+    const k = 0.02
     const u = Math.max(0, k - Math.abs(kaross - dh)) / k
     return Math.min(kaross, dh) - u * u * k * 0.25
   }
 
   normal(s: number, y: number, w: number): [number, number, number] {
-    const e = 0.007
+    const e = 0.016
     const a = this.avstand(s + e, y, w) - this.avstand(s - e, y, w)
     const b = this.avstand(s, y + e, w) - this.avstand(s, y - e, w)
     const c = this.avstand(s, y, w + e) - this.avstand(s, y, w - e)
@@ -231,8 +244,10 @@ export class Plat {
           horn.push([...p, ...q])
         }
     const ut: [V6, V6, V6][] = []
+    const grannar: number[] = []
     const fyr = (a: number, b: number, d: number, e: number, vand: boolean) => {
       if (a < 0 || b < 0 || d < 0 || e < 0) return
+      grannar.push(a, b, b, d, d, e, e, a)
       const [A, B, C, D] = vand ? [horn[a], horn[e], horn[d], horn[b]] : [horn[a], horn[b], horn[d], horn[e]]
       ut.push([A, B, C], [A, C, D])
     }
@@ -244,6 +259,26 @@ export class Plat {
           if (g !== f[id(i, j + 1, k)] < 0) fyr(nr[id(i - 1, j, k - 1)], nr[id(i - 1, j, k)], nr[id(i, j, k)], nr[id(i, j, k - 1)], !g)
           if (g !== f[id(i, j, k + 1)] < 0) fyr(nr[id(i - 1, j - 1, k)], nr[id(i, j - 1, k)], nr[id(i, j, k)], nr[id(i - 1, j, k)], !g)
         }
+    // Jämnar ut normalerna så att speglingarna flyter, men behåller skarpa veck
+    for (let v = 0; v < 6; v++) {
+      const sum = horn.map((h) => [h[3], h[4], h[5]])
+      for (let i = 0; i < grannar.length; i += 2) {
+        const [p, q] = [grannar[i], grannar[i + 1]]
+        const [P, Q] = [horn[p], horn[q]]
+        const w = Math.max(0, (P[3] * Q[3] + P[4] * Q[4] + P[5] * Q[5] - 0.82) / 0.18)
+        for (let k = 0; k < 3; k++) {
+          sum[p][k] += Q[k + 3] * w
+          sum[q][k] += P[k + 3] * w
+        }
+      }
+      horn.forEach((h, i) => {
+        const [x, y, z] = sum[i]
+        const l = Math.hypot(x, y, z) || 1
+        h[3] = x / l
+        h[4] = y / l
+        h[5] = z / l
+      })
+    }
     return ut
   }
 }

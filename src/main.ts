@@ -14,7 +14,8 @@ import { Bilfysik, STEG } from './fysik'
 import { Hud } from './hud'
 import { Foljekamera } from './kamera'
 import { aterstallningsplats, laddaKarta, narmasteGata, vattenniva } from './karta'
-import { Ljus, TIDER, type Tid } from './ljus'
+import { Narskugga } from './narskugga'
+import { Ljus, Spegling, TIDER, type Tid } from './ljus'
 import { Ljud } from './ljud'
 import { Avgasrok, Sladdspar } from './spar'
 import './stil.css'
@@ -66,6 +67,7 @@ async function starta() {
 
   const scen = new THREE.Scene()
   const ljus = new Ljus(scen, renderare, mobil)
+  const spegling = mobil ? null : new Spegling(renderare)
   const klocka = { tid: { value: 0 }, natt: { value: 0 } }
 
   // --- Värld och bil ------------------------------------------------------------
@@ -80,23 +82,30 @@ async function starta() {
   scen.add(spar.nat, rok.nat)
   const hud = new Hud(karta)
   const kamera = new Foljekamera()
+  // Bilen ligger i ett eget lager, så att den inte speglar sig själv
+  kamera.kamera.layers.enable(1)
   kamera.mark = (x, z) => varld.terrang.hojd(x, z)
   const mark = { hojd: kamera.mark, vatten: (x: number, z: number) => vattenniva(karta, x, z) }
 
   // Sken runt starka ljus. Hoppas över på mobil, där det kostar för mycket.
-  const komp = new EffectComposer(renderare, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
+  const komp = new EffectComposer(renderare, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) }))
   const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.15, 0.6, 1.0)
   komp.addPass(new RenderPass(scen, kamera.kamera))
+  const narskugga = new Narskugga(kamera.kamera)
+  komp.addPass(narskugga)
   komp.addPass(bloom)
   komp.addPass(new OutputPass())
   // Sista steget i bilden: mättnad, kontrast och mörkare hörn
   const ton = new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, ton: { value: new THREE.Vector3(1, 1, 0) } },
+    uniforms: { tDiffuse: { value: null }, ton: { value: new THREE.Vector3(1, 1, 0) }, tid: klocka.tid },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 ton; varying vec2 vUv;
+    fragmentShader: `uniform sampler2D tDiffuse; uniform vec3 ton; uniform float tid; varying vec2 vUv;
       void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float g = dot(c, vec3(0.2126, 0.7152, 0.0722));
         c = mix(vec3(g), c, ton.x); c = (c - 0.42) * ton.y + 0.42;
         vec2 d = (vUv - 0.5) * vec2(1.05, 0.95); c *= 1.0 - ton.z * smoothstep(0.12, 0.62, dot(d, d) * 1.5);
+        // Svagt filmkorn, starkast i mellantonerna
+        float korn = fract(sin(dot(gl_FragCoord.xy + fract(tid) * 91.7, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+        c += korn * 0.035 * (1.0 - 0.6 * abs(g * 2.0 - 1.0));
         gl_FragColor = vec4(c, 1.0); }`,
   })
   komp.addPass(ton)
@@ -198,9 +207,10 @@ async function starta() {
     minne('kt-tid2', t)
     ljus.satt(t)
     varld.ljussatt(TIDER[t])
-    for (const l of halvljus) l.intensity = TIDER[t].stralkastare * (mobil ? 520 : 300)
+    for (const l of halvljus) l.intensity = TIDER[t].stralkastare * (mobil ? 400 : 190)
     bloom.strength = TIDER[t].bloom
     ton.uniforms.ton.value.fromArray(TIDER[t].ton)
+    spegling?.om()
     minuter = TIDER[t].klocka
     $('tidikon').firstElementChild!.setAttribute('d', TIDER[t].lampor ? 'M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z' : 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19')
     $('tider').querySelectorAll('button').forEach((k) => k.setAttribute('aria-pressed', String(k.dataset.t === t)))
@@ -486,6 +496,7 @@ async function starta() {
     klocka.tid.value = tid
     ljus.folj(kamera.kamera, mark.hojd(kamera.kamera.position.x, kamera.kamera.position.z))
     varld.uppdatera(dt, kamera.kamera.position)
+    spegling?.uppdatera(renderare, scen, p)
     if (!mobil) komp.render(dt)
     else renderare.render(scen, kamera.kamera)
   }
@@ -503,7 +514,7 @@ async function starta() {
       if (bildtid > 24 && tathet > 0.8) {
         tathet = Math.max(0.8, tathet * 0.82)
         storlek()
-      }
+      } else if (bildtid > 30) narskugga.enabled = false
     }
   })
   document.addEventListener('visibilitychange', () => {
