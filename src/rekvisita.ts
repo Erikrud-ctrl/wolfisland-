@@ -1,3 +1,4 @@
+import { horn, kopia, stallUpp, taNer, type Valtbar } from './valtbart'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BILAR } from './bilar'
@@ -280,14 +281,17 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
 
   // --- Smådelar på trottoaren ------------------------------------------------------------
   const { korg, skap, stall, pelare, gemensam } = delat('smadelar', smadelar)
-  const satt = (g: THREE.BufferGeometry, lista: { x: number; z: number; v: number }[], [hx, hy, hz]: number[]) => {
+  /** Det som välter när man kör på det */
+  const latta: Valtbar[] = []
+  const satt = (g: THREE.BufferGeometry, lista: { x: number; z: number; v: number }[], [hx, hy, hz]: number[], vikt = 0) => {
     iRutor(lista, mobil ? 110 : 190, (del) => {
       const n = new THREE.InstancedMesh(g, gemensam, del.length)
       const m = new THREE.Matrix4()
       del.forEach(({ x, z, v }, i) => {
         const y = T.hojd(x, z) + HOJD_TROTTOAR
         n.setMatrixAt(i, m.makeRotationY(v).setPosition(x, y, z))
-        lada(x, y + hy, z, hx, hy, hz, v)
+        if (vikt) latta.push({ x, y, z, r: Math.min(hx, 0.7), vikt, kant: hz, tippar: hx > hz ? v : undefined, visa: kopia(n, i) })
+        else lada(x, y + hy, z, hx, hy, hz, v)
       })
       n.castShadow = n.receiveShadow = true
       return [n]
@@ -326,21 +330,23 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
       }
     })
   }
-  satt(korg, korgar, [0.22, 0.45, 0.22])
+  satt(korg, korgar, [0.22, 0.45, 0.22], 25)
   satt(skap, skapen, [0.55, 0.7, 0.22])
-  satt(stall, stallen, [1.6, 0.4, 0.6])
+  satt(stall, stallen, [1.6, 0.4, 0.6], 90)
   satt(pelare, pelarna, [0.55, 1.6, 0.55])
 
   yield
-  byggGatuskyltar(gator, T, grupp, (x, z, r) => iRuta(x, z) && fri(x, z, r), lada)
+  byggGatuskyltar(gator, T, grupp, (x, z, r) => iRuta(x, z) && fri(x, z, r), latta)
   yield
   if (stad) byggBrunnar(ruta, karta, gator, T, grupp, iRuta)
-  byggOvergangar(ruta, T, grupp, fri, lada)
+  byggOvergangar(ruta, T, grupp, fri, latta)
+  if (ruta.kor) stallUpp(latta)
   return {
     uppdatera(k: THREE.Vector3) {
       for (const p of nara) p.n.visible = Math.hypot(p.x - k.x, p.z - k.z) < p.r + BIT * 0.7
     },
     slapp() {
+      taNer(latta)
       platser.forEach((lista, n) => lista.forEach((p) => {
         alltpark[n].delete(p)
         grova.delete(p)
@@ -439,12 +445,13 @@ function byggBrunnar(ruta: Ruta, karta: Karta, gator: { k: string; b: number; p:
 }
 
 /** Vägmärken på båda sidor om övergångsställena. */
-function byggOvergangar(ruta: Ruta, T: Terrang, grupp: THREE.Group, fri: (x: number, z: number, r: number) => boolean, lada: Lada) {
+function byggOvergangar(ruta: Ruta, T: Terrang, grupp: THREE.Group, fri: (x: number, z: number, r: number) => boolean, latta: Valtbar[]) {
   // Strecken hör ihop i grupper: två streck under en meter från varandra är samma övergång
   const streck = ruta.zebra.map(([x, y, v]) => ({ x: x / 100, z: -y / 100, v }))
   const kvar = new Set(streck)
   const stolpar: THREE.BufferGeometry[] = []
   const skyltar: THREE.BufferGeometry[] = []
+  const platser: [number, number, number][] = []
   for (const s of streck) {
     if (!kvar.delete(s)) continue
     const hop = [s]
@@ -462,7 +469,7 @@ function byggOvergangar(ruta: Ruta, T: Terrang, grupp: THREE.Group, fri: (x: num
         if (!fri(x, z, 0.2)) continue
         const y = T.hojd(x, z) + HOJD_TROTTOAR
         const v = Math.atan2(-uz, ux)
-        lada(x, y + 1.3, z, 0.05, 1.3, 0.05, 0)
+        platser.push([x, y, z])
         stolpar.push(new THREE.CylinderGeometry(0.032, 0.032, 2.95, 8).translate(x, y + 1.47, z), new THREE.BoxGeometry(0.62, 0.62, 0.02).translate(0, 2.6, 0).rotateY(v).translate(x, y, z))
         for (const b of [0, Math.PI]) skyltar.push(new THREE.PlaneGeometry(0.6, 0.6).translate(0, 2.6, 0.036).rotateY(b + v).translate(x, y, z))
         break
@@ -474,13 +481,19 @@ function byggOvergangar(ruta: Ruta, T: Terrang, grupp: THREE.Group, fri: (x: num
     const bild = overgang()
     return medLampljus(new THREE.MeshStandardMaterial({ map: bild, emissiveMap: bild, emissive: '#ffffff', emissiveIntensity: 0.16, roughness: 0.4 }))
   }))
+  // Varje skylt har två plan om fyra hörn, och en stolpe och en platta i stolpnätet
   const st = new THREE.Mesh(mergeGeometries(stolpar), delat('stolpstal', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#8d9391', roughness: 0.5, metalness: 0.5 }))))
   st.castShadow = true
+  const per = st.geometry.getAttribute('position').count / platser.length
+  platser.forEach(([x, y, z], i) => {
+    const [a, c] = [horn(m.geometry, i * 8, i * 8 + 8), horn(st.geometry, i * per, (i + 1) * per)]
+    latta.push({ x, y, z, r: 0.05, vikt: 20, visa: (q) => (a(q), c(q)) })
+  })
   grupp.add(m, st)
 }
 
 /** Blå skyltar med gatans namn på en stolpe vid varje korsning. */
-function byggGatuskyltar(gator: { n?: string; k: string; b: number; p: { x: number; z: number }[] }[], T: Terrang, grupp: THREE.Group, fri: (x: number, z: number, r: number) => boolean, lada: Lada) {
+function byggGatuskyltar(gator: { n?: string; k: string; b: number; p: { x: number; z: number }[] }[], T: Terrang, grupp: THREE.Group, fri: (x: number, z: number, r: number) => boolean, latta: Valtbar[]) {
   const namn = [...new Set(gator.map((g) => g.n).filter((n): n is string => !!n))]
   const RAD = 64
   const KOL = 2
@@ -524,7 +537,6 @@ function byggGatuskyltar(gator: { n?: string; k: string; b: number; p: { x: numb
         satta.push([s.n, x, z])
         const y = T.hojd(x, z) + HOJD_TROTTOAR
         stolpar.push(new THREE.Matrix4().makeTranslation(x, y, z))
-        lada(x, y + 1.3, z, 0.05, 1.3, 0.05, 0)
         const [u, v, du, dv] = ruta.get(s.n)!
         for (const vand of [0, Math.PI]) {
           const p = new THREE.PlaneGeometry(1.5, 0.19)
@@ -538,9 +550,15 @@ function byggGatuskyltar(gator: { n?: string; k: string; b: number; p: { x: numb
   }
   if (!skyltar.length) return
   const m = medLampljus(new THREE.MeshStandardMaterial({ map: karta, emissiveMap: karta, emissive: '#ffffff', emissiveIntensity: 0.12, roughness: 0.4 }))
-  grupp.add(new THREE.Mesh(mergeGeometries(skyltar), m))
+  const namnskyltar = new THREE.Mesh(mergeGeometries(skyltar), m)
+  grupp.add(namnskyltar)
   const st = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03, 0.03, 2.65, 8).translate(0, 1.32, 0), delat('stolpstal', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#8d9391', roughness: 0.5, metalness: 0.5 }))), stolpar.length)
-  stolpar.forEach((q, i) => st.setMatrixAt(i, q))
+  stolpar.forEach((q, i) => {
+    st.setMatrixAt(i, q)
+    const [a, c] = [horn(namnskyltar.geometry, i * 8, i * 8 + 8), kopia(st, i)]
+    const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(q)
+    latta.push({ x, y, z, r: 0.05, vikt: 20, visa: (k) => (a(k), c(k)) })
+  })
   st.castShadow = true
   st.computeBoundingSphere()
   grupp.add(st)

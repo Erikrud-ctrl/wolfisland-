@@ -1,3 +1,4 @@
+import { korPa, uppdateraFall } from './valtbart'
 import RAPIER from '@dimforge/rapier3d-compat'
 import '@fontsource-variable/familjen-grotesk'
 import '@fontsource-variable/sofia-sans-extra-condensed'
@@ -484,6 +485,15 @@ async function starta() {
         }
       })
       las()
+      const vikt = korPa(pos, rot, hast, bil.modell.bredd, bil.modell.langd)
+      if (vikt) {
+        const F = (-vikt * bil.modell.vikt) / (bil.modell.vikt + vikt)
+        bil.kropp.applyImpulse({ x: hast.x * F, y: 0, z: hast.z * F }, true)
+        const styrka = Math.min(0.35, (hast.length() * Math.sqrt(vikt)) / 300)
+        ljud.krock(styrka)
+        kamera.stot(styrka)
+      }
+      uppdateraFall(STEG)
       spar.uppdatera(bil, rot)
     }
     if (bil.iVatten > 2.4) $('vatten').classList.add('pa')
