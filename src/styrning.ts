@@ -14,6 +14,8 @@ export class Styrning {
   private tangenter = new Set<string>()
   private pekare = new Map<number, string>()
   private ut: Reglage = { gas: 0, broms: 0, ratt: 0, handbroms: false }
+  /** Fingret på styrningen: var det sattes ned och var det är nu */
+  private ratt: { id: number; x: number; mitt: number } | null = null
   private vidHandling: (h: Handling) => void
 
   constructor(touch: HTMLElement, vidHandling: (h: Handling) => void, vidPekskarm: () => void) {
@@ -42,17 +44,29 @@ export class Styrning {
       if (!r) return
       e.preventDefault()
       ;(e.target as HTMLElement).releasePointerCapture?.(e.pointerId)
+      if (r === 'vanster' || r === 'hoger') {
+        const [a, b] = ['vanster', 'hoger'].map((n) => touch.querySelector(`[data-r="${n}"]`)!.getBoundingClientRect())
+        this.ratt = { id: e.pointerId, x: e.clientX, mitt: (a.right + b.left) / 2 }
+      }
       this.pekare.set(e.pointerId, r)
       uppdatera()
     })
     // Fingret får glida mellan knapparna utan att lyftas
     addEventListener('pointermove', (e) => {
       if (!this.pekare.has(e.pointerId)) return
+      if (this.ratt?.id === e.pointerId) {
+        // Tummen styr steglöst och får glida utanför knapparna
+        this.ratt.x = e.clientX
+        this.pekare.set(e.pointerId, e.clientX < this.ratt.mitt ? 'vanster' : 'hoger')
+        uppdatera()
+        return
+      }
       this.pekare.set(e.pointerId, under(e) ?? '')
       uppdatera()
     })
     for (const typ of ['pointerup', 'pointercancel'] as const)
       addEventListener(typ, (e) => {
+        if (this.ratt?.id === e.pointerId) this.ratt = null
         if (this.pekare.delete(e.pointerId)) uppdatera()
       })
     touch.addEventListener('contextmenu', (e) => e.preventDefault())
@@ -61,6 +75,7 @@ export class Styrning {
   slapp() {
     this.tangenter.clear()
     this.pekare.clear()
+    this.ratt = null
   }
 
   private nere(r: string) {
@@ -74,9 +89,13 @@ export class Styrning {
     const mot = (nu: number, mal: number, upp: number, ner: number) =>
       nu < mal ? Math.min(mal, nu + upp * dt) : Math.max(mal, nu - ner * dt)
     const u = this.ut
-    u.gas = mot(u.gas, this.nere('gas') ? 1 : 0, 2.6, 7)
-    u.broms = mot(u.broms, this.nere('broms') ? 1 : 0, 3.4, 9)
-    u.ratt = (this.nere('vanster') ? 1 : 0) - (this.nere('hoger') ? 1 : 0)
+    u.gas = mot(u.gas, this.nere('gas') ? 1 : 0, 6, 9)
+    u.broms = mot(u.broms, this.nere('broms') ? 1 : 0, 6, 10)
+    if (this.ratt) {
+      // Knapparnas mitt ger drygt halvt utslag, ytterkanten fullt
+      const d = (this.ratt.mitt - this.ratt.x) / 78
+      u.ratt = Math.sign(d) * Math.min(1, Math.max(0, Math.abs(d) - 0.06) ** 0.85)
+    } else u.ratt = (this.nere('vanster') ? 1 : 0) - (this.nere('hoger') ? 1 : 0)
     u.handbroms = this.nere('handbroms')
     u.nitro = this.nere('nitro')
     return u

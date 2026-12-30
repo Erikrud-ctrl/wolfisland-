@@ -9,7 +9,7 @@ Det här repot innehöll tidigare Wargöns IK:s träningsapp. Den finns kvar i g
 | | Tangentbord | Pekskärm |
 | --- | --- | --- |
 | Gas / broms och back | W / S eller pil upp / ned | Knapparna till höger |
-| Sväng | A / D eller pil vänster / höger | Pilarna till vänster |
+| Sväng | A / D eller pil vänster / höger | Pilarna till vänster, steglöst: längre ut ger mer ratt |
 | Handbroms | Mellanslag | Handbroms |
 | Nitro | Skift eller N | Nitro |
 | Ställ tillbaka bilen | R | Bilikonen |
@@ -68,6 +68,12 @@ Vägen, vilka rutor som går att köra i och vattennivåerna ställs in överst 
 - **Från ESA WorldCover 2021:** var det är skog och åker där OpenStreetMap saknar uppgift.
 - **Förenklat:** broar över andra vägar och över järnvägen är plankorsningar. Bara broar över vatten är byggda.
 - **Uppskattat:** hushöjder (saknas för nästan alla hus i datan), fasader, takform, gatubredder, vägmarkeringar, träd i skogsområden, lyktstolpar, butiker och deras namn, parkerade bilar och allt smått på trottoarerna. Landmärkenas detaljer (Klaffbrons balkar och manöverhus, kyrkans torn, skyltar) är fria tolkningar. I verkligheten är fallen oftast torrlagda utom när vatten släpps på.
+
+## Förlagor
+
+Husen runt Drottningtorget (Kårhuset med klocktornet, det vita huset med koppartak, tegelhusen och resecentrumet), takfärgerna, villorna i Vargön och smältverkets silo och skorstenar är formade efter fria foton på Wikimedia Commons, bland andra "Drottninggatan vid Drottningtorget", "Drottningtorget, Trollhättan 02", "Trollhättan Luftaufnahme (2021)", "Vargön från Halleberg 0012" och "Vargön Alloys söderifrån". Fotona ingår inte i spelet. Övriga hus har typiska färger för området, inte sina verkliga.
+
+Körningen är medvetet livligare än verkligheten: mer drag, bättre grepp och hjälp att vrida bilen (`drag`, `GREPP` och girhjälpen i `src/fysik.ts`).
 
 ## Utseende
 

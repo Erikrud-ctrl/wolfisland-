@@ -684,32 +684,25 @@ export function berg() {
 }
 
 /** Stora ljusa plattor med mörka band av gatsten, för torgen. */
+/** Drottningtorgets beläggning: ljusa plattor i förband, varma och grå om vartannat. */
 export function torgsten() {
   const s = 1024
   const { c, g } = duk(s, s)
   const r = slumpare(91)
-  g.fillStyle = '#6a655f'
+  g.fillStyle = '#7c766c'
   g.fillRect(0, 0, s, s)
-  const n = 16
-  const d = s / n
-  for (let i = 0; i < n; i++)
-    for (let j = 0; j < n; j++) {
-      const rand = i % 8 === 0 || j % 8 === 0
-      if (rand) {
-        for (let a = 0; a < 4; a++)
-          for (let b = 0; b < 4; b++) {
-            const l = 112 + r() * 26
-            g.fillStyle = `rgb(${l},${l - 2},${l - 3})`
-            g.fillRect(i * d + (a * d) / 4 + 1, j * d + (b * d) / 4 + 1, d / 4 - 2, d / 4 - 2)
-          }
-      } else {
-        const l = 172 + r() * 22
-        g.fillStyle = `rgb(${l + 3},${l - 5},${l - 18})`
-        g.fillRect(i * d + 1.5, j * d + 1.5, d - 3, d - 3)
-      }
+  const rad = s / 16
+  for (let j = 0; j < 16; j++)
+    for (let i = 0; i < 8; i++) {
+      const b = s / 8
+      const x = i * b + (j % 2) * (b / 2)
+      const t = r()
+      const l = 118 + r() * 14
+      g.fillStyle = t < 0.2 ? `rgb(${l - 24},${l - 24},${l - 24})` : t < 0.45 ? `rgb(${l},${l - 7},${l - 18})` : `rgb(${l + 6},${l},${l - 10})`
+      for (const dx of [0, -s]) g.fillRect(x + dx + 1.5, j * rad + 1.5, b - 3, rad - 3)
     }
-  flackar(g, s, 26, ['rgba(40,38,34,.14)', 'rgba(230,226,215,.1)'], 40, 160, 14)
-  brus(g, s, s, 20)
+  flackar(g, s, 26, ['rgba(40,38,34,.12)', 'rgba(230,226,215,.08)'], 40, 160, 14)
+  brus(g, s, s, 16)
   return textur(c)
 }
 
@@ -732,12 +725,12 @@ export function aker() {
   const s = 1024
   const { c, g } = duk(s, s)
   const r = slumpare(301)
-  g.fillStyle = '#8a7444'
+  g.fillStyle = '#b39a66'
   g.fillRect(0, 0, s, s)
   flackar(g, s, 60, ['rgba(70,56,32,.3)', 'rgba(196,172,108,.24)', 'rgba(98,104,54,.24)'], 40, 200, 302)
   for (let j = 0; j < 64; j++) {
     const x = (j * s) / 64
-    g.fillStyle = 'rgba(52,40,24,.42)'
+    g.fillStyle = 'rgba(96,76,44,.3)'
     g.fillRect(x, 0, 6, s)
     for (let i = 0; i < 260; i++) {
       const y = r() * s

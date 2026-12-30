@@ -70,9 +70,27 @@ async function starta() {
   // --- Rendering -----------------------------------------------------------
   const renderare = new THREE.WebGLRenderer({ canvas: $<HTMLCanvasElement>('duk'), antialias: true, powerPreference: 'high-performance' })
   renderare.toneMapping = THREE.NeutralToneMapping
+  if (mobil) {
+    // Mobilen har inget eget efterbehandlingssteg, så kontrast och mättnad läggs på direkt när ytorna ritas
+    THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+      'vec3 CustomToneMapping( vec3 color ) { return color; }',
+      `vec3 CustomToneMapping( vec3 color ) {
+        vec3 c = NeutralToneMapping( color );
+        float g = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
+        c = mix( vec3( g ), c, 0.94 );
+        // Mjuk kurva: djupare skuggor och kvar i högdagrarna
+        c = mix( c, c * c * ( 3.0 - 2.0 * c ), 0.34 );
+        return max( c * vec3( 1.02, 1.0, 0.98 ), 0.0 );
+      }`,
+    )
+    renderare.toneMapping = THREE.CustomToneMapping
+    document.body.classList.add('mobil')
+  }
   renderare.shadowMap.enabled = true
+  // Att läsa av felloggen för varje program får bilden att stanna upp
+  renderare.debug.checkShaderErrors = import.meta.env.DEV && location.hash === '#fel'
   renderare.shadowMap.type = THREE.PCFShadowMap
-  let tathet = Math.min(devicePixelRatio, mobil ? 1.5 : 2)
+  let tathet = Math.min(devicePixelRatio, mobil ? 1.75 : 2)
 
   const scen = new THREE.Scene()
   const ljus = new Ljus(scen, renderare, mobil)
@@ -82,6 +100,8 @@ async function starta() {
   // --- Värld och bil ------------------------------------------------------------
   const fysik = new RAPIER.World({ x: 0, y: -9.81, z: 0 })
   fysik.timestep = STEG
+  // Motorn letar annars efter nya mjuka kroppar bland alla väggar i varje steg. Spelet har inga.
+  fysik.mapNewSoftBodies = () => {}
   const handelser = new RAPIER.EventQueue(true)
   const varld = byggVarld(karta, fjarr, RAPIER, fysik, renderare, { mobil, ...klocka })
   scen.add(varld.grupp)
@@ -511,6 +531,16 @@ async function starta() {
     }
   }
 
+  const synfalt = new THREE.Frustum()
+  const synmatris = new THREE.Matrix4()
+  // Nya rutor får sina program klara i bakgrunden, med samma inställningar som när de ritas
+  varld.kompilera = (g) => {
+    renderare.setRenderTarget(mobil ? null : komp.renderTarget1)
+    const klart = renderare.compileAsync(g, kamera.kamera, scen)
+    renderare.setRenderTarget(null)
+    return klart
+  }
+
   const rita = (dt: number) => {
     tid += dt
     const a = rest / STEG
@@ -539,7 +569,10 @@ async function starta() {
     rok.uppdatera(dt, bil, p, q, innerHeight * tathet, ljus.nu.lampor > 0)
     klocka.tid.value = tid
     ljus.folj(kamera.kamera, mark.hojd(kamera.kamera.position.x, kamera.kamera.position.z))
-    if (!flyttar) varld.uppdatera(dt, kamera.kamera.position, p)
+    if (!flyttar) {
+      kamera.kamera.updateMatrixWorld()
+      varld.uppdatera(dt, kamera.kamera.position, p, synfalt.setFromProjectionMatrix(synmatris.multiplyMatrices(kamera.kamera.projectionMatrix, kamera.kamera.matrixWorldInverse)))
+    }
     spegling?.uppdatera(renderare, scen, p)
     if (!mobil) komp.render(dt)
     else renderare.render(scen, kamera.kamera)
@@ -555,8 +588,8 @@ async function starta() {
     if (verklig < 250) bildtid += (verklig - bildtid) * 0.04
     if ((matning += dt) > 2.5) {
       matning = 0
-      if (bildtid > 24 && tathet > 0.8) {
-        tathet = Math.max(0.8, tathet * 0.82)
+      if (bildtid > 24 && tathet > 1) {
+        tathet = Math.max(1, tathet * 0.82)
         storlek()
       } else if (bildtid > 30) narskugga.enabled = false
     }

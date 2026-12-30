@@ -40,6 +40,13 @@ export interface Hjul {
 const FRIKTION: Record<Underlag, number> = { asfalt: 1, sten: 0.92, grus: 0.72, gras: 0.55 }
 const RULLMOTSTAND: Record<Underlag, number> = { asfalt: 0.014, sten: 0.02, grus: 0.035, gras: 0.09 }
 
+/**
+ * Bilarna är livligare än i verkligheten: mer drag, bättre grepp och en ratt som svarar direkt.
+ * Skillnaderna mellan modellerna är kvar, men de svagaste får mest hjälp.
+ */
+const drag = (m: Bilmodell) => Math.max(1.15, 1.85 - m.hk * 0.0014)
+const GREPP = 1.32
+
 /** Däckets sidkraft som andel av greppet. Toppar vid ca 8 graders avdriftsvinkel och avtar sedan. */
 export function dackkurva(vinkel: number) {
   return Math.sin(1.45 * Math.atan(11.5 * vinkel))
@@ -217,9 +224,10 @@ export class Bilfysik {
 
     // Rattutslaget begränsas till vad däcken orkar med i farten. Vid sladd släpps mer styrvinkel in åt rätt håll.
     const maxVinkel = 0.62
-    const lim = Math.min(maxVinkel, Math.atan((m.hjulbas * m.grepp * G) / Math.max(1, v * v)) + 0.085)
+    const lim = Math.min(maxVinkel, Math.atan((m.hjulbas * m.grepp * GREPP * G) / Math.max(1, v * v)) + 0.085)
     const mal = Math.max(-maxVinkel, Math.min(maxVinkel, r.ratt * lim + (v > 4 ? avdrift * 0.55 : 0)))
-    const takt = (r.ratt === 0 ? 3.2 : 2.3) * STEG
+    // Full ratt på en knapp fjärdedels sekund, oavsett fart
+    const takt = (r.ratt === 0 ? lim / 0.13 + 0.8 : lim / 0.2 + 0.5) * STEG
     this.styrvinkel += Math.max(-takt, Math.min(takt, mal - this.styrvinkel))
 
     // --- Fjädring -----------------------------------------------------------
@@ -267,25 +275,25 @@ export class Bilfysik {
       const kors = this.hjul.some((h) => h.driven && h.slir > 0.6)
       if (this.varv > upp2 && this.vaxel < m.vaxlar.length && !kors) {
         this.vaxel++
-        this.vaxlar = 0.32
+        this.vaxlar = 0.2
       } else if (this.vaxel > 1 && naraNer(this.vaxel - 1) < m.varvMax * (0.42 + 0.3 * gas)) {
         this.vaxel--
-        this.vaxlar = 0.25
+        this.vaxlar = 0.17
       }
     }
-    let drag = 0
-    if (this.vaxlar < 0.12 || this.back) drag = gas * vridmoment(m, this.varv) * utv * 0.88
-    if (this.back) drag = -Math.min(drag, m.vikt * 3.2 * m.hjulradie) * (v < -9 ? 0 : 1)
+    let kraft = 0
+    if (this.vaxlar < 0.12 || this.back) kraft = gas * vridmoment(m, this.varv) * utv * 0.88 * drag(m)
+    if (this.back) kraft = -Math.min(kraft, m.vikt * 3.2 * m.hjulradie) * (v < -9 ? 0 : 1)
     // Motorbroms
-    if (gas < 0.05 && Math.abs(v) > 1.5) drag -= Math.sign(v) * m.nm * 0.13 * utv
+    if (gas < 0.05 && Math.abs(v) > 1.5) kraft -= Math.sign(v) * m.nm * 0.13 * utv
     // Nitro: en extra knuff som räcker några sekunder och sedan fylls på långsamt
     this.nitroPa = !!r.nitro && gas > 0.2 && !this.back && this.nitro > 0.02
     this.nitro = Math.max(0, Math.min(1, this.nitro + (this.nitroPa ? -STEG / 3.5 : r.nitro ? 0 : STEG / 14)))
     if (this.nitroPa && this.hjul.some((h) => h.kontakt)) {
-      const F = m.vikt * 4.2 * STEG
+      const F = m.vikt * 6 * STEG
       k.applyImpulse({ x: fram.x * F, y: fram.y * F, z: fram.z * F }, true)
     }
-    const drivPerHjul = drag / drivna.length / m.hjulradie
+    const drivPerHjul = kraft / drivna.length / m.hjulradie
 
     // --- Däckkrafter ------------------------------------------------------------
     // Alla krafter räknas ut först och läggs på samtidigt, annars drar bilen snett
@@ -311,7 +319,7 @@ export class Bilfysik {
       const vt = pv.dot(tvars)
       // Greppet ökar lite långsammare än lasten, som på riktiga däck
       const nominell = (m.vikt * G) / 4
-      const mu = m.grepp * FRIKTION[h.underlag] * (1.06 - 0.06 * Math.min(2.5, h.last / nominell))
+      const mu = m.grepp * GREPP * FRIKTION[h.underlag] * (1.06 - 0.06 * Math.min(2.5, h.last / nominell))
       const tak = mu * h.last
       const hjulmassa = h.last / G + 20
       const stopp = (hjulmassa / STEG) * 0.35
@@ -332,7 +340,7 @@ export class Bilfysik {
       if (last) {
         // Låst hjul: kraften verkar rakt mot glidriktningen
         const g = Math.hypot(vl, vt)
-        const f = Math.min(tak * 0.72, g * stopp)
+        const f = Math.min(tak * 0.5, g * stopp)
         fx = g > 1e-4 ? (-vl / g) * f : 0
         ft = g > 1e-4 ? (-vt / g) * f : 0
         h.slir = Math.min(1, g / 5)
@@ -355,10 +363,25 @@ export class Bilfysik {
       const kraft = n.clone().multiplyScalar(h.last).addScaledVector(langs, fx).addScaledVector(tvars, ft)
       // Angreppspunkten lyfts en bit mot tyngdpunkten, motsvarar hjulupphängningens krängningscentrum
       const p = h.punkt.clone()
-      p.y += (tp.y - p.y) * 0.22
+      p.y += (tp.y - p.y) * 0.45
       krafter.push([kraft.multiplyScalar(STEG), p])
     })
     for (const [kraft, p] of krafter) k.applyImpulseAtPoint(kraft, p, true)
+
+    // Hjälp på traven: bilen vrider sig dit ratten pekar. I en sladd släpper hjälpen, så att den går att hålla.
+    const fast = this.hjul.filter((h) => h.kontakt).length / 4
+    if (fast > 0.4 && Math.abs(v) > 1.5) {
+      const w = k.angvel()
+      const gir = w.x * upp.x + w.y * upp.y + w.z * upp.z
+      const mest = (m.grepp * GREPP * G * 0.95) / Math.abs(v)
+      let mal2 = Math.max(-mest, Math.min(mest, (v * Math.tan(this.styrvinkel)) / m.hjulbas))
+      if (r.handbroms) mal2 = r.ratt * Math.min(2.3, mest * 1.9)
+      const sladd = Math.abs(avdrift)
+      const styrka = r.handbroms ? 4.5 : sladd > 0.22 ? 2.2 : 7
+      const I = (m.vikt * (m.langd * m.langd + m.bredd * m.bredd)) / 12.5
+      const T = Math.max(-9, Math.min(9, (mal2 - gir) * styrka)) * I * fast * STEG
+      k.applyTorqueImpulse({ x: upp.x * T, y: upp.y * T, z: upp.z * T }, true)
+    }
 
     // Luftmotstånd
     const fart = hast.length()

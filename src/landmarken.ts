@@ -14,6 +14,7 @@ interface Egen {
   t?: string
   val: { sort: Fasadsort; farg: string; butik: boolean }
   skylt?: string
+  /** färg på brutet tak med takkupor */ brutet?: string
 }
 
 /** Hus med egen fasad. Mått och material är uppskattade, formen kommer från kartan. */
@@ -24,11 +25,28 @@ const EGNA: Record<string, Egen> = {
   'Oden Galleria': { h: 13.5, v: 3, val: { sort: 'tegel', farg: '#d9c4a0', butik: true }, skylt: 'ODEN' },
   'Trollhättans Stadshus': { h: 15, v: 4, val: { sort: 'tegel', farg: '#a5563f', butik: false }, skylt: 'STADSHUSET' },
   'Högskolan Väst': { h: 15.5, v: 4, val: { sort: 'glasvagg', farg: '#e2e4e2', butik: false }, skylt: 'HÖGSKOLAN VÄST' },
+  'Kårhuset': { h: 15.5, v: 4, t: 'offentlig', val: { sort: 'tegel', farg: '#8a5546', butik: false } },
   'Folkets hus': { h: 14, v: 3, val: { sort: 'tegel', farg: '#c79a6c', butik: true }, skylt: 'FOLKETS HUS' },
 }
 
+/** Husen runt Drottningtorget efter foton på Wikimedia Commons. De saknar namn i kartan och hittas på läget. */
+const TORGET: [number, number, Egen][] = [
+  [115, 23.5, { h: 16.5, v: 5, val: { sort: 'puts', farg: '#ece9e0', butik: true }, brutet: '#6fa088' }],
+  [88.4, 10.2, { h: 16, v: 5, val: { sort: 'tegel', farg: '#a8705a', butik: true }, brutet: '#a14d32' }],
+  [73.2, -16.8, { h: 16.5, v: 5, val: { sort: 'tegel', farg: '#85695a', butik: true }, brutet: '#3f3c3d' }],
+  [22.4, 78.3, { h: 8, v: 2, val: { sort: 'glasvagg', farg: '#5a4a3c', butik: false }, skylt: 'RESECENTRUM' }],
+]
+
 export function egenFasad(h: Hus): Egen | undefined {
-  return h.n ? EGNA[h.n] : undefined
+  if (h.n && EGNA[h.n]) return EGNA[h.n]
+  const p = h.p[0]
+  if (Math.abs(p[0]) > 16000 || Math.abs(p[1]) > 16000) return
+  let [x, z] = [0, 0]
+  for (let i = 0; i < p.length; i += 2) {
+    x += p[i] / 50 / p.length
+    z -= p[i + 1] / 50 / p.length
+  }
+  return TORGET.find(([a, b]) => Math.hypot(a - x, b - z) < 3)?.[2]
 }
 
 export function byggLandmarken(ruta: Ruta, karta: Karta, T: Terrang, grupp: THREE.Group, lada: Lada, miljo: { tid: { value: number }; natt: { value: number } }) {
@@ -46,6 +64,63 @@ export function byggLandmarken(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
     grupp.add(n)
   }
   const blink: { m: THREE.MeshBasicMaterial; fas: number; farg: THREE.Color }[] = []
+
+  // --- Klocktornet på det röda tegelhuset vid Drottningtorget, och bokstäverna framför -----------
+  if (ruta.hus.some((h) => h.n === 'Kårhuset')) {
+    const [x, z] = [100, 122]
+    const v = Math.atan2(30.1, 35.9)
+    const y = T.hojd(x, z)
+    const tegel = delat('lm torntegel', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#6b3a2e', roughness: 0.95 })))
+    const koppar = delat('lm koppar', () => medLampljus(new THREE.MeshStandardMaterial({ color: '#5f9a83', roughness: 0.7 })))
+    const satt = (g: THREE.BufferGeometry, dy: number) => g.rotateY(v).translate(x, y + dy, z)
+    visa([satt(new THREE.BoxGeometry(4.6, 21, 4.6), 10.5), satt(new THREE.CylinderGeometry(2.7, 2.9, 4.6, 8), 23.2)], tegel)
+    visa([
+      satt(new THREE.BoxGeometry(5, 0.35, 5), 21.1), satt(new THREE.CylinderGeometry(3.05, 3.05, 0.35, 8), 25.6),
+      satt(new THREE.CylinderGeometry(1.9, 2.8, 1.5, 8), 26.5), satt(new THREE.SphereGeometry(1.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), 27.2),
+      satt(new THREE.CylinderGeometry(0.05, 0.08, 6, 6), 31), satt(new THREE.BoxGeometry(1.3, 0.4, 0.04), 33),
+    ], koppar)
+    const tavla = delat('lm urtavla', () => {
+      const d = document.createElement('canvas')
+      d.width = d.height = 256
+      const g = d.getContext('2d')!
+      g.fillStyle = '#20302c'
+      g.fillRect(0, 0, 256, 256)
+      g.strokeStyle = g.fillStyle = '#f3efdf'
+      for (let i = 0; i < 12; i++) {
+        g.save()
+        g.translate(128, 128)
+        g.rotate((i * Math.PI) / 6)
+        g.fillRect(-5, -118, 10, i % 3 ? 20 : 34)
+        g.restore()
+      }
+      g.lineCap = 'round'
+      for (const [a, l, b] of [[-0.9, 62, 13], [1.1, 96, 8]]) {
+        g.lineWidth = b
+        g.beginPath()
+        g.moveTo(128, 128)
+        g.lineTo(128 + Math.sin(a) * l, 128 - Math.cos(a) * l)
+        g.stroke()
+      }
+      const t = new THREE.CanvasTexture(d)
+      t.colorSpace = THREE.SRGBColorSpace
+      const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: '#ffe9c0', roughness: 0.6 })
+      m.onBeforeRender = () => void (m.emissiveIntensity = miljo.natt.value * 0.9)
+      return m
+    })
+    visa([0, 1, 2, 3].map((k) => satt(new THREE.CircleGeometry(1.5, 28).translate(0, 0, 2.34).rotateY((k * Math.PI) / 2), 18.6)), tavla)
+    lada(x, y + 10, z, 2.3, 10, 2.3, v)
+
+    const mur = new THREE.BoxGeometry(17, 0.9, 0.5).rotateY(v + Math.PI / 2 + Math.PI).translate(93.5, T.hojd(93.5, 136) + 0.55, 136)
+    visa(mur, sten)
+    const bokstaver = delat('lm trollywood', () => {
+      const m = new THREE.MeshStandardMaterial({ map: text('TROLLYWOOD', 900, '#ffffff', null, '800 150px sans-serif'), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6, emissive: '#ffffff' })
+      m.emissiveMap = m.map
+      m.onBeforeRender = () => void (m.emissiveIntensity = miljo.natt.value * 0.5)
+      return m
+    })
+    visa(new THREE.PlaneGeometry(16, 2.6).rotateY(v - Math.PI / 2).translate(93.5, T.hojd(93.5, 136) + 2.2, 136), bokstaver)
+    lada(93.5, T.hojd(93.5, 136) + 0.6, 136, 8.5, 0.6, 0.3, v + Math.PI / 2)
+  }
 
   // --- Skyltar ------------------------------------------------------------------
   const entre = { glas: [] as THREE.BufferGeometry[], ram: [] as THREE.BufferGeometry[], tak: [] as THREE.BufferGeometry[], ljus: [] as THREE.BufferGeometry[] }

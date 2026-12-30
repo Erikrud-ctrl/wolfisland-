@@ -264,11 +264,24 @@ export function* byggLandsbygd(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
       const u = stor ? -r.l * 0.36 + i * r.l * 0.24 : r.l * 0.2
       const [x, z] = [r.cx + u * c, r.cz + u * s]
       const topp = h.h + (stor ? 24 + (i % 2) * 9 : 12)
-      delar.push(fargad(new THREE.CylinderGeometry(1.1, 1.7, topp - h.h + 2, 18, 1, true).translate(x, bas + (topp + h.h - 2) / 2, z), i % 2 ? '#a4a29c' : '#8a6c5e'))
-      for (const y of [topp - 1, topp - 4]) delar.push(fargad(new THREE.CylinderGeometry(1.2, 1.24, 0.7, 18, 1, true).translate(x, bas + y, z), '#a3382c'))
+      delar.push(fargad(new THREE.CylinderGeometry(1.1, 1.7, topp - h.h + 2, 18, 1, true).translate(x, bas + (topp + h.h - 2) / 2, z), i % 2 ? '#5b3a30' : '#7a4334'))
       if (stor) munnar.push(x, bas + topp, z)
       // Rör och filter på taket
       delar.push(fargad(new THREE.BoxGeometry(7, 4, 6).rotateY(-r.v).translate(x + s * 9, bas + h.h + 2, z - c * 9), '#7d878b'), stang([x, bas + h.h + 3, z], [x + s * 9, bas + h.h + 3, z - c * 9], 0.8, '#949c9e', 10))
+    }
+    if (stor) {
+      // Betongsilon med den runda cisternen intill
+      const pa = (u: number, w: number): [number, number] => [r.cx + u * c - w * s, r.cz + u * s + w * c]
+      const [ax, az] = pa(-r.l * 0.42, 0)
+      delar.push(fargad(new THREE.BoxGeometry(16, 20, 18).rotateY(-r.v).translate(ax, bas + h.h + 9, az), '#b3a68f'))
+      for (const w of [-6, -2, 2, 6]) {
+        const [bx, bz] = pa(-r.l * 0.42 + 8.1, w)
+        delar.push(fargad(new THREE.BoxGeometry(0.5, 20, 0.5).rotateY(-r.v).translate(bx, bas + h.h + 9, bz), '#8c816e'))
+      }
+      const [tx, tz] = pa(-r.l * 0.42 + 13, 0)
+      delar.push(fargad(new THREE.CylinderGeometry(4, 4, 18, 24).translate(tx, bas + h.h + 8, tz), '#c9ccca'), fargad(new THREE.SphereGeometry(4, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).translate(tx, bas + h.h + 17, tz), '#c9ccca'))
+      const [hx, hz] = pa(r.l * 0.1, 0)
+      delar.push(fargad(new THREE.BoxGeometry(26, 9, 15).rotateY(-r.v).translate(hx, bas + h.h + 4, hz), '#8fb4bb'))
     }
     visa(mergeGeometries(delar), malat(), true)
     if (!stor) continue

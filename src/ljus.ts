@@ -43,7 +43,7 @@ export const TIDER: Record<Tid, Ljussattning> = {
   kvall: {
     namn: 'Kväll', klocka: 21 * 60 + 50, hojd: 24, vader: 236, farg: '#8aa4f2', styrka: 0.55, miljo: 1.0, exponering: 1.38,
     himmel: [['#0b3f9c', 0.4], ['#1a63c4', 0.5], ['#4a88cc', 0.56], ['#f0a878', 0.72]], moln: [['#3f74b8', 0.46], ['#a88fa8', 0.6], ['#173a74', 0.4]], molnighet: 0.38, stjarnor: 0.15,
-    dimma: '#2c5590', dimtathet: 0.0007, vata: 0.22, fonster: 1, fyllnad: 0.7, lampor: 1.15, stralkastare: 1, bloom: 0.12, ton: [0.86, 1.08, 0.34],
+    dimma: '#2c5590', dimtathet: 0.0007, vata: 0.22, fonster: 1, fyllnad: 0.52, lampor: 1.35, stralkastare: 1, bloom: 0.12, ton: [0.86, 1.08, 0.34],
   },
   natt: {
     namn: 'Natt', klocka: 23 * 60 + 55, hojd: 40, vader: 200, farg: '#8fb0ff', styrka: 0.3, miljo: 0.95, exponering: 1.6,
@@ -146,12 +146,12 @@ export class Ljus {
     this.scen.add(this.himmel)
     this.scen.environment = this.miljo.texture
     this.scen.environmentIntensity = l.miljo
-    this.renderare.toneMappingExposure = l.exponering
+    this.renderare.toneMappingExposure = l.exponering * (this.renderare.toneMapping === THREE.CustomToneMapping && !l.lampor ? 1.16 : 1)
     this.sol.color.set(l.farg)
     this.sol.intensity = l.styrka
     // Ett jämnt grundljus håller skuggsidorna läsbara även när solen har gått ned
-    this.fyllnad.color.set(l.lampor ? '#9fb0ee' : '#ffffff')
-    this.fyllnad.groundColor.set(l.lampor ? '#d0986a' : '#c9b8a4')
+    this.fyllnad.color.set(l.lampor ? '#8fb0e6' : '#ffffff')
+    this.fyllnad.groundColor.set(l.lampor ? '#b99a78' : '#c9b8a4')
     this.fyllnad.intensity = l.fyllnad
     const f = this.scen.fog as THREE.FogExp2
     f.color.set(l.dimma).multiplyScalar(l.lampor ? 0.55 : 1)

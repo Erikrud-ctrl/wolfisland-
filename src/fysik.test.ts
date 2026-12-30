@@ -78,7 +78,7 @@ describe.each(BILAR)('$namn', (m) => {
     const stracka = bil.kropp.translation().z - z
     kor(3, { broms: 1 })
 
-    expect(t100).toBeGreaterThan(3.5)
+    expect(t100).toBeGreaterThan(2.5)
     expect(t100).toBeLessThan(18)
     expect(stracka).toBeGreaterThan(30)
     expect(stracka).toBeLessThan(62)

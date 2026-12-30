@@ -309,7 +309,7 @@ export function byggBil(m: Bilmodell, farg: string, mobil = false, enkel: number
   const plast = std({ color: '#1a1b1d', roughness: 0.78 })
   const svart = std({ color: '#0b0b0c', roughness: 0.95, side: THREE.DoubleSide })
   const krom = std({ color: '#9fa3a5', roughness: 0.2, metalness: 1 })
-  const tyg = std({ map: sommar(), color: m.id === 'herrgard' ? '#a07a4e' : retro ? '#7d6a55' : m.vinge ? '#3a3b40' : '#6a6560', roughness: 0.92 })
+  const tyg = std({ map: sommar(), color: m.id === 'herrgard' ? '#6e5438' : retro ? '#3b3632' : m.vinge ? '#2a2b2f' : '#3d3b3a', roughness: 0.92 })
   const fl = framlykta(retro)
   const stende = m.bakljus.h > m.bakljus.b
   const bl = baklykta(retro, stende)
@@ -762,8 +762,8 @@ const mjukt = (a: number, b: number, x: number) => {
 }
 
 /** En förenklad bil att ställa ut många av: plåten för sig, resten med färg i hörnen. */
-export function byggParkerad(m: Bilmodell, mobil: boolean, fin = false) {
-  const b = byggBil(m, '#ffffff', mobil, fin ? 0.045 : 0.085)
+export function byggParkerad(m: Bilmodell, mobil: boolean, fin = false, tathet = fin ? 0.045 : 0.085) {
+  const b = byggBil(m, '#ffffff', mobil, tathet)
   // Den fina varianten, för bilar nära kameran, har riktiga hjul
   if (fin) byggHjul(m, b.grupp)
   b.grupp.updateMatrixWorld(true)

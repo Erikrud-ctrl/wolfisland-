@@ -16,6 +16,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 button:focus-visible, a:focus-visible { outline: 0.18rem solid var(--gul); outline-offset: 0.15rem; }
 svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .disp { font-family: var(--disp); font-style: italic; font-weight: 850; line-height: 0.95; }
+/* Mörkare hörn, utan att kosta något i grafiken */
+#horn { display: none; }
+.mobil #horn { display: block; position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse 78% 88% at 50% 54%, transparent 45%, rgba(4, 9, 18, 0.5) 100%); }
 #duk { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 .panel { --h: 1.3rem; background: linear-gradient(160deg, rgba(17, 28, 39, 0.88), rgba(8, 14, 21, 0.88) 55%); clip-path: polygon(0 0, calc(100% - var(--h)) 0, 100% var(--h), 100% 100%, var(--h) 100%, 0 calc(100% - var(--h))); }
 

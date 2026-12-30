@@ -1,11 +1,12 @@
 import { ersattsAvLokes, paGarden } from './lokes'
 import { horn, kopia, stallUpp, taNer, type Valtbar } from './valtbart'
 import * as THREE from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 import { BILAR } from './bilar'
 import { brunnar, grus, overgang } from './texturer'
 import { byggParkerad, markskugga } from './bilkaross'
 import { delat } from './delat'
+import { byggFjarrbil } from './fjarrbil'
 import { HOJD_TROTTOAR, HOJD_VAG, narmasteGata, punkter, tillKant, vattenniva, type Karta, type Ruta } from './karta'
 import { medLampljus } from './ljus'
 import type { Terrang } from './terrang'
@@ -30,6 +31,31 @@ const alltpark: Set<Plats>[] = sorter.map(() => new Set())
 const lack = () => delat('parklack', () => medLampljus(new THREE.MeshPhysicalMaterial({ metalness: 0.5, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.05 })))
 const ovrigt = () => delat('parkovrigt', () => medLampljus(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.1 })))
 const rutglas = () => delat('parkglas', () => medLampljus(new THREE.MeshPhysicalMaterial({ color: '#0b0f12', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.01 })))
+/** På mobil ritas hela bilen i ett svep: hörnfärgen säger vad som är plåt, glas och övrigt */
+const helbil = () => delat('parkhel', () => {
+  const m = medLampljus(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.15 }))
+  const forut = m.onBeforeCompile
+  m.onBeforeCompile = (s, r) => {
+    forut.call(m, s, r)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float sort; varying float vSort;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\n vSort = sort;\n #ifdef USE_INSTANCING_COLOR\n vColor.rgb = sort > 0.75 ? instanceColor.rgb : color.rgb;\n #endif')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSort;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = vSort > 0.75 ? 0.22 : vSort > 0.25 ? 0.07 : 0.6;')
+  }
+  m.customProgramCacheKey = () => 'helbil'
+  return m
+})
+function helform(b: { plat: THREE.BufferGeometry; resten: THREE.BufferGeometry; rutor: THREE.BufferGeometry }) {
+  const g = mergeGeometries(([[b.plat, 1, '#ffffff'], [b.rutor, 0.5, '#0b0f12'], [b.resten, 0, '']] as const).map(([d, sort, f]) => {
+    const n = d.getAttribute('position').count
+    const c = new THREE.Color(f || '#fff')
+    if (f) d.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).map((_, i) => [c.r, c.g, c.b][i % 3]), 3))
+    d.setAttribute('sort', new THREE.BufferAttribute(new Float32Array(n).fill(sort), 1))
+    return d
+  }))
+  return mergeVertices(g, 1e-3)
+}
+
 /** Varje bil vet var den ligger i de grova näten, så att den kan bytas mot en fin variant på nära håll */
 const grova = new Map<Plats, [THREE.InstancedMesh, number][]>()
 const fina: { platser: Set<Plats>; nat: THREE.InstancedMesh[]; visas: Plats[] }[] = []
@@ -37,20 +63,20 @@ const NARA = 2
 export const finaBilar = new THREE.Group()
 
 /** De fina bilarna byggs en i taget efter laddningen */
-export function byggFina(n = 0) {
-  const { plat, resten, rutor: glasytor } = byggParkerad(sorter[n], false, true)
-  const nat = ([[plat, lack()], [glasytor, rutglas()], [resten, ovrigt()]] as const).map(([g, mat]) => {
+export function byggFina(mobil: boolean, n = 0) {
+  const b = byggParkerad(sorter[n], mobil, !mobil)
+  const nat = (mobil ? ([[helform(b), helbil()]] as const) : ([[b.plat, lack()], [b.rutor, rutglas()], [b.resten, ovrigt()]] as const)).map(([g, mat]) => {
     const nt = new THREE.InstancedMesh(g, mat, NARA)
     nt.count = 0
     nt.frustumCulled = false
-    nt.castShadow = mat === lack()
+    nt.castShadow = mat === lack() || mobil
     nt.receiveShadow = true
     nt.layers.set(1)
     finaBilar.add(nt)
     return nt
   })
   fina.push({ platser: alltpark[n], nat, visas: [] })
-  if (n + 1 < sorter.length) setTimeout(byggFina, 400, n + 1)
+  if (n + 1 < sorter.length) setTimeout(byggFina, 400, mobil, n + 1)
 }
 const gomd = new THREE.Matrix4().makeScale(0, 0, 0)
 export function uppdateraFina(k: THREE.Vector3) {
@@ -69,7 +95,7 @@ export function uppdateraFina(k: THREE.Vector3) {
     for (const nt of f.nat) {
       nya.forEach((p, i) => {
         nt.setMatrixAt(i, p.m)
-        nt.setColorAt(i, nt.material === lack() ? p.f : new THREE.Color('#ffffff'))
+        nt.setColorAt(i, nt.material !== ovrigt() && nt.material !== rutglas() ? p.f : new THREE.Color('#ffffff'))
       })
       nt.count = nya.length
       nt.instanceMatrix.needsUpdate = true
@@ -245,13 +271,45 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uppfart.uv, 2))
     g.setAttribute('normal', new THREE.Float32BufferAttribute(uppfart.pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
     g.setIndex(uppfart.index)
-    const n = new THREE.Mesh(g, delat('uppfart', () => medLampljus(new THREE.MeshStandardMaterial({ map: grus(), color: '#cfc9c0', roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))))
+    const n = new THREE.Mesh(g, uppfartsgrus())
     n.receiveShadow = true
     grupp.add(n)
   }
   yield
+  if (mobil) {
+    // Skuggfläckarna under alla bilar i en bit ritas tillsammans
+    const flack = delat('parkskugga alla', () => {
+      const n = markskugga({ ...sorter[0], bredd: 1, langd: 1, overhang: 0, hjulbas: 1 })
+      n.geometry.userData.delad = (n.material as THREE.Material).userData.delad = true
+      return n
+    })
+    iRutor(platser.flatMap((l, n) => l.map((p) => ({ x: p.x, z: p.z, p, m: sorter[n] }))), 90, (lista) => {
+      const nt = new THREE.InstancedMesh(flack.geometry, flack.material as THREE.Material, lista.length)
+      lista.forEach(({ p, m }, i) => nt.setMatrixAt(i, new THREE.Matrix4().makeScale(m.bredd, 1, m.langd).premultiply(new THREE.Matrix4().makeTranslation(0, 0, m.overhang + m.hjulbas / 2 - m.langd / 2)).premultiply(p.m)))
+      nt.renderOrder = 1
+      return [nt]
+    })
+    for (const [n, m] of sorter.entries()) {
+      if (!platser[n].length) continue
+      const form = delat(`helbil ${m.id}`, () => {
+        const g = helform(byggFjarrbil(m))
+        g.userData.delad = true
+        return g
+      })
+      iRutor(platser[n], 160, (lista) => {
+        const nt = new THREE.InstancedMesh(form, helbil(), lista.length)
+        lista.forEach((p, i) => {
+          nt.setMatrixAt(i, p.m)
+          nt.setColorAt(i, p.f)
+          grova.set(p, [[nt, i]])
+        })
+        return [nt]
+      })
+      yield
+    }
+  }
   for (const [n, m] of sorter.entries()) {
-    if (!platser[n].length) continue
+    if (mobil || !platser[n].length) continue
     for (const p of platser[n]) alltpark[n].add(p)
     const { plat, resten, rutor: glasytor } = delat(`parkerad ${m.id}`, () => {
       const b = byggParkerad(m, mobil)
@@ -355,6 +413,9 @@ export function* byggRekvisita(ruta: Ruta, karta: Karta, T: Terrang, grupp: THRE
     },
   }
 }
+
+/** Gruset på uppfarterna. Tar tid att måla, så det görs under laddningen. */
+export const uppfartsgrus = () => delat('uppfart', () => medLampljus(new THREE.MeshStandardMaterial({ map: grus(), color: '#cfc9c0', roughness: 1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })))
 
 function smadelar() {
   const upp = new THREE.Vector3(0, 1, 0)

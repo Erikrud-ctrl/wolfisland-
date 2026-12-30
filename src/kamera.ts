@@ -58,9 +58,10 @@ export class Foljekamera {
     const k = this.kamera
     const fram = new THREE.Vector3(0, 0, 1).applyQuaternion(rot)
     this.skak = Math.max(0, this.skak - dt * 2.2)
-    const s = this.skak * this.skak * 0.22
+    // Lite darr i hög fart och under nitro
+    const s = this.skak * this.skak * 0.22 + Math.min(0.012, Math.max(0, Math.abs(fart) - 22) * 0.0006) + (nitro ? 0.012 : 0)
     const skaka = new THREE.Vector3((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s)
-    const malFov = (k.aspect < 0.9 ? 74 : 58) + Math.min(14, Math.abs(fart) * 0.26) + (nitro ? 8 : 0)
+    const malFov = (k.aspect < 0.9 ? 74 : 58) + Math.min(24, Math.abs(fart) * 0.48) + (nitro ? 11 : 0)
     k.fov += (malFov - k.fov) * Math.min(1, dt * 4)
 
     if (this.lage === 'huv') {
@@ -76,14 +77,14 @@ export class Foljekamera {
     let mal = bilv
     if (fart > 4) {
       const skillnad = vinkelskillnad(Math.atan2(hast.x, hast.z), bilv)
-      mal = bilv + skillnad * 0.45
+      mal = bilv + skillnad * 0.6
     } else if (fart < -2.5) mal = bilv + Math.PI
     this.riktning += vinkelskillnad(mal, this.riktning) * (1 - Math.exp(-dt * (fart < -2.5 ? 2.6 : 4.6)))
 
     const langt = this.lage === 'langt'
     // Rakt bakifrån, lågt och nära nog att bilen fyller nedre tredjedelen av bilden
-    const onskat = m.langd / 2 + (langt ? 5.1 : 2.9) + Math.min(1.7, Math.abs(fart) * 0.03)
-    const hojd = m.hojd + (langt ? 1.12 : 0.45)
+    const onskat = m.langd / 2 + (langt ? 5.1 : 2.9) + Math.min(0.9, Math.abs(fart) * 0.02) + (nitro ? 0.5 : 0)
+    const hojd = m.hojd + (langt ? 1.12 : 0.45) - Math.min(0.32, Math.abs(fart) * 0.008)
     const start = new THREE.Vector3(pos.x, pos.y + m.hojd + 0.25, pos.z)
     const slut = new THREE.Vector3(pos.x - Math.sin(this.riktning) * onskat, pos.y + hojd, pos.z - Math.cos(this.riktning) * onskat)
     const d = slut.clone().sub(start)

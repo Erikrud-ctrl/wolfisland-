@@ -3,7 +3,7 @@ import type { Fjarran, Karta } from './karta'
 import { heltal16 } from './terrang'
 
 /** gräs, åker, tätort, skog, vatten */
-const FARG = ['#5d6638', '#a08d52', '#6b6a55', '#26331f', '#2c4a5c'].map((f) => new THREE.Color(f))
+const FARG = ['#66743c', '#b89f68', '#6b6a55', '#2b3d20', '#2f5a7c'].map((f) => new THREE.Color(f))
 
 /**
  * Landskapet på håll med verkliga höjder: Hunneberg, Halleberg, älven och skogarna.
